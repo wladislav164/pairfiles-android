@@ -38,7 +38,10 @@ import java.io.File
 import java.io.InputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
+import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.NetworkInterface
 import java.util.concurrent.ConcurrentHashMap
 
 class MainActivity : AppCompatActivity() {
@@ -277,25 +280,34 @@ class MainActivity : AppCompatActivity() {
         if (discoveryRunning) return
         discoveryRunning = true
         discoveryThread = Thread {
-            try {
-                val sock = DatagramSocket(47808)
-                sock.broadcast = true
-                sock.reuseAddress = true
-                discoverySocket = sock
-                val buf = ByteArray(2048)
-                while (discoveryRunning) {
-                    val p = DatagramPacket(buf, buf.size)
-                    sock.receive(p)
-                    val msg = String(p.data, 0, p.length, Charsets.UTF_8).trim()
-                    val from = p.address?.hostAddress ?: continue
-                    if (!msg.startsWith("PF1|")) continue
-                    val parts = msg.split("|")
-                    if (parts.size < 4) continue
-                    val code = parts[1]
-                    val port = parts[2].toIntOrNull() ?: continue
-                    addFoundDevice(from, port, code, parts[3])
+            while (discoveryRunning) {
+                var sock: DatagramSocket? = null
+                try {
+                    // SO_REUSEADDR ставим ДО bind: иначе, если в сети два телефона,
+                    // у второго привязка к порту падает и он никого не видит
+                    sock = DatagramSocket(null)
+                    sock.reuseAddress = true
+                    sock.broadcast = true
+                    sock.bind(InetSocketAddress(DISCOVERY_PORT))
+                    discoverySocket = sock
+                    val buf = ByteArray(2048)
+                    while (discoveryRunning) {
+                        val p = DatagramPacket(buf, buf.size)
+                        sock.receive(p)
+                        val msg = String(p.data, 0, p.length, Charsets.UTF_8).trim()
+                        val from = p.address?.hostAddress ?: continue
+                        if (!msg.startsWith("PF1|")) continue
+                        val parts = msg.split("|")
+                        if (parts.size < 4) continue
+                        val code = parts[1]
+                        val port = parts[2].toIntOrNull() ?: continue
+                        addFoundDevice(from, port, code, parts[3])
+                    }
+                } catch (ignored: Exception) {
+                    // порт занят или сеть моргнула — подождём и попробуем снова
+                    try { sock?.close() } catch (ignored2: Exception) {}
+                    try { Thread.sleep(2000) } catch (ignored3: Exception) {}
                 }
-            } catch (ignored: Exception) {
             }
         }
         discoveryThread?.start()
@@ -323,13 +335,14 @@ class MainActivity : AppCompatActivity() {
                 while (announceRunning) {
                     val own = ownService
                     if (own != null) {
-                        try {
-                            val bytes = own.toByteArray(Charsets.UTF_8)
-                            sock.send(DatagramPacket(
-                                bytes, bytes.size,
-                                InetAddress.getByName("255.255.255.255"), 47808
-                            ))
-                        } catch (ignored: Exception) {
+                        val bytes = own.toByteArray(Charsets.UTF_8)
+                        // направленный broadcast в каждую подсеть (это проходит даже там,
+                        // где 255.255.255.255 режется роутером) плюс общий
+                        for (t in broadcastTargets()) {
+                            try {
+                                sock.send(DatagramPacket(bytes, bytes.size, t, DISCOVERY_PORT))
+                            } catch (ignored: Exception) {
+                            }
                         }
                     }
                     // не отвечающие устройства убираем
@@ -362,6 +375,47 @@ class MainActivity : AppCompatActivity() {
 
     fun unregisterLocalService() {
         ownService = null
+    }
+
+    /** broadcast-адреса всех IPv4-сетей + 255.255.255.255 */
+    private fun broadcastTargets(): List<InetAddress> {
+        val out = ArrayList<InetAddress>()
+        try {
+            val en = NetworkInterface.getNetworkInterfaces()
+            while (en != null && en.hasMoreElements()) {
+                val ni = en.nextElement()
+                if (!ni.isUp || ni.isLoopback) continue
+                for (ia in ni.interfaceAddresses) {
+                    val a = ia.address
+                    if (a !is Inet4Address || a.isLoopbackAddress) continue
+                    val prefix = ia.networkPrefixLength
+                    if (prefix < 8 || prefix > 31) continue
+                    val bc = subnetBroadcast(a, prefix) ?: continue
+                    if (!out.contains(bc)) out.add(bc)
+                }
+            }
+        } catch (ignored: Exception) {
+        }
+        try {
+            out.add(InetAddress.getByName("255.255.255.255"))
+        } catch (ignored: Exception) {
+        }
+        return out
+    }
+
+    private fun subnetBroadcast(ip: InetAddress, prefix: Int): InetAddress? {
+        val b = ip.address
+        val v = ((b[0].toInt() and 0xFF) shl 24) or ((b[1].toInt() and 0xFF) shl 16) or
+                ((b[2].toInt() and 0xFF) shl 8) or (b[3].toInt() and 0xFF)
+        val mask = if (prefix <= 0) 0 else (0xFFFFFFFF.toInt() shl (32 - prefix))
+        val bc = v or (mask.inv())
+        return try {
+            InetAddress.getByAddress(
+                byteArrayOf((bc ushr 24).toByte(), (bc ushr 16).toByte(), (bc ushr 8).toByte(), bc.toByte())
+            )
+        } catch (e: Exception) {
+            null
+        }
     }
 
     // ---------------- уведомления ----------------
@@ -501,6 +555,25 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun localUrl(): String {
             return server?.urlsJson() ?: "[]"
+        }
+
+        @JavascriptInterface
+        fun localUiUrl(): String {
+            val s = server ?: return ""
+            return s.localUiUrl()
+        }
+
+        /** есть ли в сети устройство с этим кодом — возвращает url или пустую строку */
+        @JavascriptInterface
+        fun findLocal(code: String): String {
+            synchronized(foundDevices) {
+                for ((_, d) in foundDevices) {
+                    if (d.code == code && d.host != null) {
+                        return "http://" + d.host + ":" + d.port + "/?k=" + code
+                    }
+                }
+            }
+            return ""
         }
 
         @JavascriptInterface
@@ -670,6 +743,7 @@ class MainActivity : AppCompatActivity() {
         const val PICK_FOLDER = 104
         const val PERM_WRITE = 103
         const val PERM_NOTIF = 105
+        const val DISCOVERY_PORT = 47808
         val LOCAL_IP = Regex("^\\d{1,3}(\\.\\d{1,3}){3}$")
     }
 }

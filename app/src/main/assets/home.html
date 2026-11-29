@@ -19,8 +19,8 @@ body{
   color:var(--text);padding:18px 16px 40px;
 }
 header{padding:0 8px 18px;display:flex;align-items:center;gap:12px;max-width:680px;margin:0 auto}
-.logo{width:36px;height:36px;border-radius:10px;flex:none;background:linear-gradient(135deg,var(--accent),#9333ea);display:flex;align-items:center;justify-content:center;font-size:18px}
-.logo svg{width:26px;height:26px}
+.logo{width:48px;height:48px;border-radius:13px;flex:none;background:linear-gradient(135deg,var(--accent),#9333ea);display:flex;align-items:center;justify-content:center}
+.logo svg{width:34px;height:34px}
 .brand{font-weight:800;font-size:20px;letter-spacing:.3px}
 .brand span{color:var(--accent)}
 .tagline{color:var(--muted);font-size:12px}
@@ -135,7 +135,11 @@ function updNet(){
   var t = net();
   badge(t);
   if(t === "wifi"){
-    if(hasBridge) PairFilesAndroid.nsdStart();
+    if(hasBridge){
+      // пока есть Wi-Fi — тихо держим локальную сессию, чтобы устройства видели друг друга
+      try { if(PairFilesAndroid.localUrl() === "[]") PairFilesAndroid.startLocal(); } catch(e){}
+      PairFilesAndroid.nsdStart();
+    }
     document.getElementById("near-box").textContent = "Ищем устройства…";
   } else {
     if(hasBridge) PairFilesAndroid.nsdStop();
@@ -157,7 +161,7 @@ function renderDevices(list){
         ? "Мобильный интернет: поиск устройств в локальной сети здесь не работает. Подключись к Wi-Fi."
         : "Нет сети. Подключись к Wi-Fi, чтобы найти устройства.";
     } else {
-      box.textContent = "Пока никого нет. Открой приложение PairFiles или сайт pairfiles.ru на втором устройстве — оно появится здесь.";
+      box.textContent = "Пока никого нет. Открой PairFiles на втором телефоне — оно появится здесь, как только запустится локальный режим. На компьютер файлы передаются по адресу из панели «Локальный режим» ниже.";
     }
     return;
   }
@@ -209,13 +213,23 @@ function goLocal(){
   } catch(e){ document.getElementById("lurls").textContent = r; }
   document.getElementById("localPanel").style.display = "block";
 }
-function openLocal(){ if(localUrl) location.href = localUrl; }
-var localUrl = null;
-function stopLocal(){ if(hasBridge) PairFilesAndroid.stopLocal(); localUrl = null; document.getElementById("localPanel").style.display = "none"; }
+function openLocal(){
+  if(!hasBridge) return;
+  var u = "";
+  try { u = PairFilesAndroid.localUiUrl(); } catch(e){}
+  if(u) location.href = u;
+}
+function stopLocal(){ if(hasBridge) PairFilesAndroid.stopLocal(); document.getElementById("localPanel").style.display = "none"; }
 
 function join(){
   var v = document.getElementById("code").value.trim();
   if(!/^\d{4}$/.test(v)){ document.getElementById("err").textContent = "Код — 4 цифры"; return; }
+  if(hasBridge){
+    var u = "";
+    try { u = PairFilesAndroid.findLocal(v); } catch(e){}
+    if(u){ remember(v); location.href = u; return; }
+    document.getElementById("err").textContent = "В Wi-Fi-сети устройства с этим кодом нет — пробуем через интернет…";
+  }
   remember(v);
   location.href = SITE + "?code=" + v + "&auto=join";
 }

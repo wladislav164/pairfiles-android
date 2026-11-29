@@ -146,6 +146,11 @@ public class LocalServer {
         return urls.isEmpty() ? null : urls.get(0);
     }
 
+    /** адрес для открытия внутри самого приложения (loopback) */
+    public String localUiUrl() {
+        return "http://127.0.0.1:" + port + "/?k=" + code;
+    }
+
     /** JSON-массив всех адресов вида http://ip:port/?k=CODE */
     public String urlsJson() {
         StringBuilder sb = new StringBuilder("[");
@@ -189,8 +194,8 @@ public class LocalServer {
             }
         } catch (Exception ignored) {
         }
-        wifi.addAll(other);
-        return wifi;
+        if (!wifi.isEmpty()) return wifi;
+        return other;
     }
 
     public String entryName(String id) {
@@ -319,8 +324,9 @@ public class LocalServer {
                     sendBytes(sock, 200, "text/html; charset=utf-8", html.getBytes(StandardCharsets.UTF_8), null);
                     return;
                 }
-                boolean authed = code.equals(cookie);
-                if ("/list".equals(path) || "/zip".equals(path) || "/stop".equals(path)) {
+                boolean authed = code.equals(cookie) || code.equals(params.get("k"));
+                if ("/list".equals(path) || "/zip".equals(path) || "/stop".equals(path)
+                        || path.startsWith("/file/")) {
                     if (!authed) {
                         sendText(sock, 401, "application/json",
                                 "{\"ok\":false,\"error\":\"unauthorized\"}", null);
@@ -353,7 +359,7 @@ public class LocalServer {
             }
 
             if ("POST".equals(method)) {
-                if (!code.equals(cookie)) {
+                if (!code.equals(cookie) && !code.equals(params.get("k"))) {
                     sendText(sock, 401, "application/json",
                             "{\"ok\":false,\"error\":\"unauthorized\"}", null);
                     return;
@@ -410,7 +416,7 @@ public class LocalServer {
         } catch (Exception e) {
             len = -1;
         }
-        if (len < 0 || len > 300L * 1024 * 1024) {
+        if (len < 0 || len > 2_000_000_000L) {
             sendText(sock, 400, "application/json", "{\"ok\":false,\"error\":\"bad size\"}", null);
             return;
         }
@@ -568,7 +574,7 @@ public class LocalServer {
                         .append("\",\"base\":\"").append(jsonEscape(baseName(e.name)))
                         .append("\",\"size\":").append(e.size)
                         .append(",\"origin\":\"").append(e.origin == null ? "phone" : e.origin)
-                        .append(",\"downloaded\":").append(e.downloaded).append("}");
+                        .append(\",\"downloaded\":").append(e.downloaded).append("}");
                 first = false;
             }
         }
@@ -605,7 +611,7 @@ public class LocalServer {
         try {
             OutputStream os = sock.getOutputStream();
             StringBuilder h = new StringBuilder();
-            h.append("HTTP/1.1 ").append(status).append(" OK\r\n");
+            h.append("HTTP/1.1 ").append(status).append(' ').append(statusText(status)).append("\r\n");
             h.append("Content-Type: ").append(type).append("\r\n");
             h.append("Content-Length: ").append(body.length).append("\r\n");
             if (setCookie != null) h.append("Set-Cookie: ").append(setCookie).append("\r\n");
@@ -613,6 +619,17 @@ public class LocalServer {
             os.write(h.toString().getBytes(StandardCharsets.ISO_8859_1));
             os.write(body);
         } catch (Exception ignored) {
+        }
+    }
+
+    private static String statusText(int s) {
+        switch (s) {
+            case 200: return "OK";
+            case 400: return "Bad Request";
+            case 401: return "Unauthorized";
+            case 404: return "Not Found";
+            case 500: return "Internal Server Error";
+            default: return "OK";
         }
     }
 

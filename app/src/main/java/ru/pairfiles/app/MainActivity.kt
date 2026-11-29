@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
+import android.provider.DocumentsContract
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.URLUtil
@@ -27,8 +28,15 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import org.json.JSONObject
 import java.io.File
 import java.io.InputStream
+import java.io.OutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 
 class MainActivity : AppCompatActivity() {
 
@@ -36,13 +44,51 @@ class MainActivity : AppCompatActivity() {
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var server: LocalServer? = null
 
+    private companion object {
+        const val FILE_CHOOSER = 1001
+        const val PICK_FILES = 102
+        const val PICK_FOLDER = 103
+        const val REQ_WRITE = 104
+        const val REQ_NOTIF = 105
+        val LOCAL_IP = Regex("^\\d{1,3}(\\.\\d{1,3}){3}$")
+        const val API_URL = "https://pairfiles.ru/api.php"
+
+        /* вотчинг онлайн-сессии внутри WebView: как только сайт стёр
+           pf-session (endLocal делает forgetSession) — возвращаемся
+           на главный экран приложения */
+        val HOME_WATCH_JS = """
+            (function(){
+              if (window.__pfHomeWatch) return;
+              window.__pfHomeWatch = true;
+              var seen = false;
+              var t = setInterval(function(){
+                try {
+                  var v = localStorage.getItem('pf-session');
+                  if (v) seen = true;
+                  else if (seen) {
+                    clearInterval(t);
+                    if (window.PairFilesAndroid) PairFilesAndroid.goHome();
+                  }
+                } catch(e){}
+              }, 400);
+            })();
+        """.trimIndent().replace("\n", " ")
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         webView = WebView(this)
         setContentView(webView)
         webView.setBackgroundColor(Color.parseColor("#0f1222"))
-        window.statusBarColor = Color.parseColor("#0f1222")
+
+        /* targetSdk 35: edge-to-edge обязателен, statusBarColor игнорируется.
+           Паддинг под системные бары кладём прямо на WebView */
+        ViewCompat.setOnApplyWindowInsetsListener(webView) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(0, bars.top, 0, bars.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
 
         webView.settings.apply {
             javaScriptEnabled = true
@@ -58,12 +104,16 @@ class MainActivity : AppCompatActivity() {
                 val host = request.url.host ?: return false
                 if (host.endsWith("pairfiles.ru")) return false
                 if (host == "127.0.0.1" || host == "localhost") return false
-                // локальные адреса нашей же сессии открываем внутри приложения
-                if (LOCAL_IP.matches(host)) {
-                    if (request.url.port in 8088..8299) return false
-                }
+                if (LOCAL_IP.matches(host) && request.url.port in 8088..8299) return false
                 openOutside(request.url)
                 return true
+            }
+
+            override fun onPageFinished(view: WebView, url: String) {
+                super.onPageFinished(view, url)
+                if (url.contains("pairfiles.ru")) {
+                    view.evaluateJavascript(HOME_WATCH_JS, null)
+                }
             }
         }
 
@@ -71,15 +121,12 @@ class MainActivity : AppCompatActivity() {
 
         webView.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(
-                view: WebView?,
-                callback: ValueCallback<Array<Uri>>,
-                params: FileChooserParams
+                view: WebView?, callback: ValueCallback<Array<Uri>>, params: FileChooserParams
             ): Boolean {
                 filePathCallback?.onReceiveValue(null)
                 filePathCallback = callback
                 return try {
                     val intent = params.createIntent()
-                    // мульти-выбор: без этого флага системный диалог позволяет выбрать только один файл
                     intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                     intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     startActivityForResult(intent, FILE_CHOOSER)
@@ -93,12 +140,19 @@ class MainActivity : AppCompatActivity() {
 
         webView.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
             try {
+                val uri = Uri.parse(url)
                 val name = URLUtil.guessFileName(url, contentDisposition, mimeType)
-                val req = DownloadManager.Request(Uri.parse(url))
+                val req = DownloadManager.Request(uri)
                     .setTitle(name)
                     .setMimeType(mimeType)
                     .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                     .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
+                /* DownloadManager не видит cookie WebView — для локального
+                   сервера передаём код авторизации заголовком */
+                val h = uri.host
+                if (h != null && LOCAL_IP.matches(h) && uri.port in 8088..8299) {
+                    server?.let { req.addRequestHeader("Cookie", "pfk=" + it.authCode()) }
+                }
                 (getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(req)
                 Toast.makeText(this, "Загрузка: $name", Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
@@ -143,12 +197,9 @@ class MainActivity : AppCompatActivity() {
             val callback = filePathCallback
             filePathCallback = null
             if (resultCode == RESULT_OK && data != null) {
-                // несколько файлов приходят через ClipData, один — через data.data
                 val uris = ArrayList<Uri>()
                 data.clipData?.let { clip ->
-                    for (i in 0 until clip.itemCount) {
-                        clip.getItemAt(i).uri?.let { uris.add(it) }
-                    }
+                    for (i in 0 until clip.itemCount) clip.getItemAt(i).uri?.let { uris.add(it) }
                 }
                 if (uris.isEmpty()) data.data?.let { uris.add(it) }
                 callback?.onReceiveValue(if (uris.isEmpty()) null else uris.toTypedArray())
@@ -157,43 +208,93 @@ class MainActivity : AppCompatActivity() {
             }
             return
         }
-        if (requestCode == PICK_FILES) {
-            if (resultCode == RESULT_OK && data != null) {
-                val s = server
-                if (s != null) {
-                    val uris = ArrayList<Uri>()
-                    data.clipData?.let { clip ->
-                        for (i in 0 until clip.itemCount) uris.add(clip.getItemAt(i).uri)
-                    }
-                    if (uris.isEmpty()) data.data?.let { uris.add(it) }
-                    var added = 0
-                    for (u in uris) {
-                        var name = "file"
-                        var size = -1L
-                        try {
-                            contentResolver.query(u, null, null, null, null)?.use { c ->
-                                if (c.moveToFirst()) {
-                                    val ni = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                                    val si = c.getColumnIndex(android.provider.OpenableColumns.SIZE)
-                                    if (ni >= 0 && !c.isNull(ni)) name = c.getString(ni)
-                                    if (si >= 0 && !c.isNull(si)) size = c.getLong(si)
-                                }
-                            }
-                        } catch (e: Exception) {
-                        }
-                        try {
-                            contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        } catch (e: Exception) {
-                        }
-                        s.addPicked(u, name, size)
-                        added++
-                    }
-                    Toast.makeText(this, "Добавлено файлов: $added", Toast.LENGTH_SHORT).show()
-                }
+        if (requestCode == PICK_FILES && resultCode == RESULT_OK && data != null) {
+            val s = server ?: return
+            val uris = ArrayList<Uri>()
+            data.clipData?.let { clip ->
+                for (i in 0 until clip.itemCount) clip.getItemAt(i).uri?.let { uris.add(it) }
             }
+            if (uris.isEmpty()) data.data?.let { uris.add(it) }
+            var added = 0
+            for (u in uris) {
+                var name = "файл"
+                var size = -1L
+                try {
+                    contentResolver.query(u, null, null, null, null)?.use { c ->
+                        if (c.moveToFirst()) {
+                            val ni = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                            val si = c.getColumnIndex(android.provider.OpenableColumns.SIZE)
+                            if (ni >= 0 && !c.isNull(ni)) name = c.getString(ni)
+                            if (si >= 0 && !c.isNull(si)) size = c.getLong(si)
+                        }
+                    }
+                } catch (e: Exception) {
+                }
+                try {
+                    contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                } catch (e: Exception) {
+                }
+                s.addEntry(u, name, size)
+                added++
+            }
+            if (added > 0) Toast.makeText(this, "Добавлено файлов: $added", Toast.LENGTH_SHORT).show()
+            callJs("window.pfPicked && window.pfPicked()")
+            return
+        }
+        if (requestCode == PICK_FOLDER && resultCode == RESULT_OK && data != null) {
+            val tree = data.data ?: return
+            val s = server ?: return
+            try {
+                contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (e: Exception) {
+            }
+            val out = ArrayList<Pair<Uri, Pair<String, Long>>>()
+            walkTree(tree, "", out)
+            for ((u, meta) in out) {
+                try {
+                    contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                } catch (e: Exception) {
+                }
+                s.addEntry(u, meta.first, meta.second)
+            }
+            Toast.makeText(this, "Из папки добавлено файлов: ${out.size}", Toast.LENGTH_SHORT).show()
+            callJs("window.pfPicked && window.pfPicked()")
             return
         }
         super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    /* обход дерева документов SAF: все файлы внутри выбранной папки,
+       включая вложенные подпапки; имена — с относительным путём */
+    private fun walkTree(tree: Uri, relPath: String, out: MutableList<Pair<Uri, Pair<String, Long>>>) {
+        try {
+            val docId = DocumentsContract.getDocumentId(tree)
+            val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId)
+            contentResolver.query(children, null, null, null, null)?.use { c ->
+                val iId = c.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val iName = c.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val iMime = c.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                val iSize = c.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                while (c.moveToNext()) {
+                    val id = if (iId >= 0) c.getString(iId) else continue
+                    val name = if (iName >= 0) c.getString(iName) ?: "файл" else "файл"
+                    val mime = if (iMime >= 0) c.getString(iMime) else ""
+                    val size = if (iSize >= 0 && !c.isNull(iSize)) c.getLong(iSize) else -1L
+                    val child = DocumentsContract.buildDocumentUriUsingTree(tree, id)
+                    val rel = if (relPath.isEmpty()) name else "$relPath/$name"
+                    if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                        walkTree(child, rel, out)
+                    } else {
+                        out.add(child to (rel to size))
+                    }
+                }
+            }
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun callJs(js: String) {
+        runOnUiThread { webView.evaluateJavascript(js, null) }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -207,33 +308,10 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    private fun uniqueName(dir: File, name: String): String {
-        if (!File(dir, name).exists()) return name
-        val dot = name.lastIndexOf('.')
-        val base = if (dot > 0) name.substring(0, dot) else name
-        val ext = if (dot > 0) name.substring(dot) else ""
-        var i = 1
-        while (File(dir, "$base ($i)$ext").exists()) i++
-        return "$base ($i)$ext"
-    }
-
-    private fun guessMime(name: String): String {
-        val n = name.lowercase()
-        val map = mapOf(
-            "jpg" to "image/jpeg", "jpeg" to "image/jpeg", "png" to "image/png", "gif" to "image/gif",
-            "webp" to "image/webp", "svg" to "image/svg+xml", "mp3" to "audio/mpeg", "wav" to "audio/wav",
-            "ogg" to "audio/ogg", "mp4" to "video/mp4", "webm" to "video/webm", "mkv" to "video/x-matroska",
-            "pdf" to "application/pdf", "zip" to "application/zip", "txt" to "text/plain",
-            "doc" to "application/msword",
-            "docx" to "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            "apk" to "application/vnd.android.package-archive"
-        )
-        val dot = n.lastIndexOf('.')
-        if (dot < 0) return "application/octet-stream"
-        return map[n.substring(dot + 1)] ?: "application/octet-stream"
-    }
+    /* ---------- JS-мост ---------- */
 
     inner class Bridge {
+
         @JavascriptInterface
         fun netType(): String {
             return try {
@@ -250,24 +328,73 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        /* стабильный идентификатор устройства для «устройств в одной сети»
+           (сервер ждёт 16..64 hex-символов) */
+        @JavascriptInterface
+        fun deviceId(): String {
+            val p = getSharedPreferences("pairfiles", Context.MODE_PRIVATE)
+            var did = p.getString("did", null)
+            if (did == null) {
+                did = java.util.UUID.randomUUID().toString().replace("-", "")
+                p.edit().putString("did", did).apply()
+            }
+            return did
+        }
+
+        @JavascriptInterface
+        fun label(): String {
+            val m = Build.MODEL ?: "Android"
+            return if (m.length > 60) m.substring(0, 60) else m
+        }
+
+        /* универсальный POST к api.php: JS передаёт action и параметры JSON-ом.
+           Ответ — сырой JSON сервера. JavaBridge-поток не main, сеть тут разрешена */
+        @JavascriptInterface
+        fun apiPost(action: String, paramsJson: String): String {
+            return try {
+                val params = JSONObject(paramsJson)
+                val sb = StringBuilder()
+                sb.append("action=").append(URLEncoder.encode(action, "UTF-8"))
+                val keys = params.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    sb.append("&").append(URLEncoder.encode(k, "UTF-8"))
+                        .append("=").append(URLEncoder.encode(params.optString(k), "UTF-8"))
+                }
+                val body = sb.toString().toByteArray(Charsets.UTF_8)
+                val conn = (URL(API_URL).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=utf-8")
+                    connectTimeout = 10000
+                    readTimeout = 10000
+                }
+                conn.outputStream.use { it.write(body) }
+                conn.inputStream.bufferedReader().use { it.readText() }
+            } catch (e: Exception) {
+                "{\"ok\":false,\"error\":\"Нет сети\"}"
+            }
+        }
+
+        /* возврат на главный экран приложения (вызывается вотчером после
+           завершения онлайн-сессии и кнопкой «Завершить» в локальном режиме) */
+        @JavascriptInterface
+        fun goHome() {
+            runOnUiThread { webView.loadUrl("file:///android_asset/home.html") }
+        }
+
         @JavascriptInterface
         fun startLocal(): String {
-            if (server == null) {
-                if (Build.VERSION.SDK_INT < 29 &&
-                    ContextCompat.checkSelfPermission(
-                        this@MainActivity, Manifest.permission.WRITE_EXTERNAL_STORAGE
-                    ) != PackageManager.PERMISSION_GRANTED
-                ) {
-                    runOnUiThread {
-                        ActivityCompat.requestPermissions(
-                            this@MainActivity,
-                            arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), 103
-                        )
-                    }
-                    return "PERM"
-                }
-                server = LocalServer.start(applicationContext)
+            /* уведомления о полученных файлах — разрешение спросим один раз */
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                ActivityCompat.requestPermissions(
+                    this@MainActivity, arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIF
+                )
             }
+            if (server == null) server = LocalServer.start(applicationContext)
             val s = server ?: return "ERR"
             return s.primaryUrl() ?: "ERR"
         }
@@ -299,51 +426,95 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun pickFolder(): String {
+            if (server == null) return "ERR"
+            runOnUiThread {
+                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_FOLDER)
+            }
+            return "ok"
+        }
+
+        /* сохранение в «Загрузки/PairFiles» идёт в фоне: JavaBridge не
+           блокируется, прогресс страницы сообщает onPairFilesProgress,
+           результат — onPairFilesSaved */
+        @JavascriptInterface
         fun saveIncoming(id: String): String {
             val s = server ?: return "ERR"
             val name = s.entryName(id) ?: return "ERR"
-            val mime = guessMime(name)
-            return try {
-                if (Build.VERSION.SDK_INT >= 29) {
-                    val values = ContentValues()
-                    values.put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-                    values.put(MediaStore.MediaColumns.MIME_TYPE, mime)
-                    values.put(
-                        MediaStore.MediaColumns.RELATIVE_PATH,
-                        Environment.DIRECTORY_DOWNLOADS + "/PairFiles"
-                    )
-                    val dest = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                        ?: return "ERR"
-                    val out = contentResolver.openOutputStream(dest) ?: return "ERR"
-                    out.use { o ->
-                        s.openStream(id).use { i: InputStream -> i.copyTo(o) }
+            val size = s.entrySize(id)
+
+            if (Build.VERSION.SDK_INT < 29 &&
+                ContextCompat.checkSelfPermission(
+                    this@MainActivity, Manifest.permission.WRITE_EXTERNAL_STORAGE
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                ActivityCompat.requestPermissions(
+                    this@MainActivity, arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), REQ_WRITE
+                )
+                return "PERM"
+            }
+
+            Thread {
+                var status = "ok"
+                try {
+                    if (Build.VERSION.SDK_INT >= 29) {
+                        val values = ContentValues()
+                        values.put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                        values.put(MediaStore.MediaColumns.MIME_TYPE, LocalServer.mimeFor(name))
+                        values.put(
+                            MediaStore.MediaColumns.RELATIVE_PATH,
+                            Environment.DIRECTORY_DOWNLOADS + "/PairFiles"
+                        )
+                        val dest = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                            ?: throw Exception("insert failed")
+                        contentResolver.openOutputStream(dest)?.use { o ->
+                            copyWithProgress(s.openStream(id), o, id, size)
+                        } ?: throw Exception("no stream")
+                    } else {
+                        val dir = File(
+                            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                            "PairFiles"
+                        )
+                        dir.mkdirs()
+                        val f = File(dir, name)
+                        f.outputStream().use { o ->
+                            copyWithProgress(s.openStream(id), o, id, size)
+                        }
                     }
-                } else {
-                    val dir = File(
-                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                        "PairFiles"
-                    )
-                    dir.mkdirs()
-                    val f = File(dir, uniqueName(dir, name))
-                    f.outputStream().use { o ->
-                        s.openStream(id).use { i: InputStream -> i.copyTo(o) }
-                    }
+                } catch (e: Exception) {
+                    status = "ERR"
                 }
                 runOnUiThread {
                     Toast.makeText(
-                        this@MainActivity, "Сохранено: Загрузки/PairFiles", Toast.LENGTH_SHORT
+                        this@MainActivity,
+                        if (status == "ok") "Сохранено: Загрузки/PairFiles" else "Ошибка сохранения",
+                        Toast.LENGTH_SHORT
                     ).show()
+                    webView.evaluateJavascript(
+                        "window.onPairFilesSaved && window.onPairFilesSaved(" +
+                            JSONObject.quote(id) + ",'$status')", null
+                    )
                 }
-                "ok"
-            } catch (e: Exception) {
-                "ERR"
-            }
+            }.start()
+            return "started"
         }
     }
 
-    private companion object {
-        const val FILE_CHOOSER = 1001
-        const val PICK_FILES = 102
-        val LOCAL_IP = Regex("^\\d{1,3}(\\.\\d{1,3}){3}$")
+    private fun copyWithProgress(i: InputStream, o: OutputStream, id: String, total: Long) {
+        val buf = ByteArray(65536)
+        var done = 0L
+        var nextReport = 2L * 1024 * 1024
+        var n: Int
+        while (i.read(buf).also { n = it } > 0) {
+            o.write(buf, 0, n)
+            done += n
+            if (total > 0 && done >= nextReport) {
+                nextReport += 2L * 1024 * 1024
+                val pct = ((done * 100) / total).toInt()
+                callJs("window.onPairFilesProgress && window.onPairFilesProgress(" +
+                        JSONObject.quote(id) + ",$pct)")
+            }
+        }
+        o.flush()
     }
 }

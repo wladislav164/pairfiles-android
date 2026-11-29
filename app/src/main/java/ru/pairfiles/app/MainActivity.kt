@@ -2,9 +2,6 @@ package ru.pairfiles.app
 
 import android.Manifest
 import android.app.DownloadManager
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -13,13 +10,9 @@ import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
-import android.nsd.NsdManager
-import android.nsd.NsdServiceInfo
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
-import android.os.Handler
-import android.os.Looper
 import android.provider.MediaStore
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
@@ -33,25 +26,15 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
-import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import androidx.documentfile.provider.DocumentFile
 import java.io.File
 import java.io.InputStream
-import java.util.concurrent.ConcurrentHashMap
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var server: LocalServer? = null
-    private var nsdManager: NsdManager? = null
-    private var discoveryListener: NsdManager.DiscoveryListener? = null
-    private var registrationListener: NsdManager.RegistrationListener? = null
-    private val foundDevices = LinkedHashMap<String, FoundDevice>()
-    private val mainHandler = Handler(Looper.getMainLooper())
-
-    private class FoundDevice(var name: String, var host: String?, var port: Int, var code: String?)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -155,8 +138,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // ---------------- выбор файлов и папок ----------------
-
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (requestCode == FILE_CHOOSER) {
             val callback = filePathCallback
@@ -178,221 +159,41 @@ class MainActivity : AppCompatActivity() {
         }
         if (requestCode == PICK_FILES) {
             if (resultCode == RESULT_OK && data != null) {
-                val uris = ArrayList<Uri>()
-                data.clipData?.let { clip ->
-                    for (i in 0 until clip.itemCount) uris.add(clip.getItemAt(i).uri)
-                }
-                if (uris.isEmpty()) data.data?.let { uris.add(it) }
-                registerUris(uris)
-            }
-            return
-        }
-        if (requestCode == PICK_FOLDER) {
-            if (resultCode == RESULT_OK && data != null && data.data != null) {
-                val tree = data.data
-                try {
-                    contentResolver.takePersistableUriPermission(
-                        tree, Intent.FLAG_GRANT_READ_URI_PERMISSION
-                    )
-                } catch (e: Exception) {
-                }
-                Thread {
-                    val out = ArrayList<DocumentFile>()
-                    walkFolder(DocumentFile.fromTreeUri(this, tree) ?: return@Thread, "", out)
-                    for (f in out) {
-                        val rel = f.relPath
-                        server?.addPicked(f.uri, rel, f.length())
+                val s = server
+                if (s != null) {
+                    val uris = ArrayList<Uri>()
+                    data.clipData?.let { clip ->
+                        for (i in 0 until clip.itemCount) uris.add(clip.getItemAt(i).uri)
                     }
-                    runOnUiThread {
-                        Toast.makeText(
-                            this,
-                            "Добавлено файлов из папки: ${out.size}",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                    if (uris.isEmpty()) data.data?.let { uris.add(it) }
+                    var added = 0
+                    for (u in uris) {
+                        var name = "file"
+                        var size = -1L
+                        try {
+                            contentResolver.query(u, null, null, null, null)?.use { c ->
+                                if (c.moveToFirst()) {
+                                    val ni = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                                    val si = c.getColumnIndex(android.provider.OpenableColumns.SIZE)
+                                    if (ni >= 0 && !c.isNull(ni)) name = c.getString(ni)
+                                    if (si >= 0 && !c.isNull(si)) size = c.getLong(si)
+                                }
+                            }
+                        } catch (e: Exception) {
+                        }
+                        try {
+                            contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        } catch (e: Exception) {
+                        }
+                        s.addPicked(u, name, size)
+                        added++
                     }
-                }.start()
+                    Toast.makeText(this, "Добавлено файлов: $added", Toast.LENGTH_SHORT).show()
+                }
             }
             return
         }
         super.onActivityResult(requestCode, resultCode, data)
-    }
-
-    private fun registerUris(uris: List<Uri>) {
-        val s = server ?: return
-        var added = 0
-        for (u in uris) {
-            var name = "file"
-            var size = -1L
-            try {
-                contentResolver.query(u, null, null, null, null)?.use { c ->
-                    if (c.moveToFirst()) {
-                        val ni = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                        val si = c.getColumnIndex(android.provider.OpenableColumns.SIZE)
-                        if (ni >= 0 && !c.isNull(ni)) name = c.getString(ni)
-                        if (si >= 0 && !c.isNull(si)) size = c.getLong(si)
-                    }
-                }
-            } catch (e: Exception) {
-            }
-            try {
-                contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            } catch (e: Exception) {
-            }
-            s.addPicked(u, name, size)
-            added++
-        }
-        Toast.makeText(this, "Добавлено файлов: $added", Toast.LENGTH_SHORT).show()
-    }
-
-    private fun walkFolder(dir: DocumentFile, prefix: String, out: MutableList<DocumentFile>) {
-        if (out.size > 1000) return
-        for (f in dir.listFiles()) {
-            if (f.isDirectory) {
-                walkFolder(f, prefix + (f.name ?: "?") + "/", out)
-            } else if (f.isFile) {
-                out.add(f)
-                f.relPath = prefix + (f.name ?: "file")
-            }
-        }
-    }
-
-    private var DocumentFile.relPath: String
-        get() = getUserData(this) ?: (name ?: "file")
-        set(value) { putUserData(this, value) }
-
-    private val userData = ConcurrentHashMap<String, String>()
-
-    private fun getUserData(f: DocumentFile): String? = userData[f.uri.toString()]
-    private fun putUserData(f: DocumentFile, value: String) { userData[f.uri.toString()] = value }
-
-    // ---------------- NSD: обнаружение устройств в сети ----------------
-
-    private fun serviceType(): String = "_pairfiles._tcp."
-
-    private fun ensureNsd(): NsdManager? {
-        if (nsdManager == null) {
-            nsdManager = getSystemService(Context.NSD_SERVICE) as? NsdManager
-        }
-        return nsdManager
-    }
-
-    private fun startDiscovery() {
-        val nm = ensureNsd() ?: return
-        if (discoveryListener != null) return
-        val listener = object : NsdManager.DiscoveryListener {
-            override fun onDiscoveryStarted(serviceType: String) {}
-            override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
-                discoveryListener = null
-            }
-            override fun onDiscoveryStopped(serviceType: String) {}
-            override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {
-                discoveryListener = null
-            }
-            override fun onServiceFound(serviceInfo: NsdServiceInfo) {
-                // не показываем собственный сервер
-                val own = server
-                if (own != null && own.isRunning && serviceInfo.port == own.port) return
-                nm.resolveService(serviceInfo, object : NsdManager.ResolveListener {
-                    override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) {}
-                    override fun onServiceResolved(info: NsdServiceInfo) {
-                        // атрибуты — Map<ByteArray, ByteArray>: сравниваем ключи как строки
-                        val code = info.attributes.entries
-                            .firstOrNull { String(it.key, Charsets.US_ASCII) == "k" }
-                            ?.let { String(it.value, Charsets.UTF_8) }
-                        synchronized(foundDevices) {
-                            foundDevices[info.serviceName] = FoundDevice(
-                                info.serviceName, info.host?.hostAddress, info.port, code
-                            )
-                        }
-                    }
-                })
-            }
-            override fun onServiceLost(serviceInfo: NsdServiceInfo) {
-                synchronized(foundDevices) { foundDevices.remove(serviceInfo.serviceName) }
-            }
-        }
-        discoveryListener = listener
-        try {
-            nm.discoverServices(serviceType(), NsdManager.PROTOCOL_DNS_SD, listener)
-        } catch (e: Exception) {
-            discoveryListener = null
-        }
-    }
-
-    private fun stopDiscovery() {
-        val nm = nsdManager ?: return
-        val l = discoveryListener ?: return
-        discoveryListener = null
-        try { nm.stopServiceDiscovery(l) } catch (e: Exception) {}
-        synchronized(foundDevices) { foundDevices.clear() }
-    }
-
-    fun registerLocalService(port: Int, code: String) {
-        val nm = ensureNsd() ?: return
-        unregisterLocalService()
-        val info = NsdServiceInfo().apply {
-            serviceName = "PairFiles · " + (Build.MODEL ?: "устройство")
-            serviceType = serviceType()
-            setPort(port)
-            setAttribute("k", code)
-        }
-        val listener = object : NsdManager.RegistrationListener {
-            override fun onServiceRegistered(serviceInfo: NsdServiceInfo) {}
-            override fun onRegistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {}
-            override fun onServiceUnregistered(serviceInfo: NsdServiceInfo) {}
-            override fun onUnregistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {}
-        }
-        registrationListener = listener
-        try {
-            nm.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener)
-        } catch (e: Exception) {
-            registrationListener = null
-        }
-    }
-
-    fun unregisterLocalService() {
-        val nm = nsdManager ?: return
-        val l = registrationListener ?: return
-        registrationListener = null
-        try { nm.unregisterService(l) } catch (e: Exception) {}
-    }
-
-    // ---------------- уведомления ----------------
-
-    private fun pushNotify(title: String, body: String): String {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            ActivityCompat.requestPermissions(
-                this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), PERM_NOTIF
-            )
-            return "PERM"
-        }
-        try {
-            val nmgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            if (Build.VERSION.SDK_INT >= 26) {
-                val ch = NotificationChannel(
-                    "pairfiles", "PairFiles", NotificationManager.IMPORTANCE_DEFAULT
-                )
-                nmgr.createNotificationChannel(ch)
-            }
-            val pi = PendingIntent.getActivity(
-                this, 0, Intent(this, MainActivity::class.java),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            val n = NotificationCompat.Builder(this, "pairfiles")
-                .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle(title)
-                .setContentText(body)
-                .setAutoCancel(true)
-                .setContentIntent(pi)
-                .build()
-            nmgr.notify((System.currentTimeMillis() / 1000).toInt(), n)
-            return "ok"
-        } catch (e: Exception) {
-            return "ERR"
-        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -403,8 +204,6 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         server?.stop()
         server = null
-        stopDiscovery()
-        unregisterLocalService()
         super.onDestroy()
     }
 
@@ -434,8 +233,6 @@ class MainActivity : AppCompatActivity() {
         return map[n.substring(dot + 1)] ?: "application/octet-stream"
     }
 
-    // ---------------- мост для страниц ----------------
-
     inner class Bridge {
         @JavascriptInterface
         fun netType(): String {
@@ -455,39 +252,30 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun startLocal(): String {
-            if (netType() != "wifi") return "NONET"
             if (server == null) {
                 if (Build.VERSION.SDK_INT < 29 &&
                     ContextCompat.checkSelfPermission(
                         this@MainActivity, Manifest.permission.WRITE_EXTERNAL_STORAGE
                     ) != PackageManager.PERMISSION_GRANTED
                 ) {
-                    ActivityCompat.requestPermissions(
-                        this@MainActivity,
-                        arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), PERM_WRITE
-                    )
+                    runOnUiThread {
+                        ActivityCompat.requestPermissions(
+                            this@MainActivity,
+                            arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), 103
+                        )
+                    }
                     return "PERM"
                 }
                 server = LocalServer.start(applicationContext)
             }
             val s = server ?: return "ERR"
-            registerLocalService(s.port, s.code)
             return s.primaryUrl() ?: "ERR"
         }
 
         @JavascriptInterface
         fun stopLocal(): String {
-            val s = server
+            server?.stop()
             server = null
-            unregisterLocalService()
-            if (s != null) {
-                Thread { s.stop() }.start()
-            }
-            // возврат на главный экран делаем из приложения: навигация http → file://
-            // из веб-контекста блокируется защитой WebView
-            runOnUiThread {
-                webView.loadUrl("file:///android_asset/home.html")
-            }
             return "ok"
         }
 
@@ -511,157 +299,51 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun pickFolder(): String {
-            if (server == null) return "ERR"
-            runOnUiThread {
-                val picker = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-                startActivityForResult(picker, PICK_FOLDER)
-            }
-            return "ok"
-        }
-
-        @JavascriptInterface
-        fun nsdStart(): String {
-            if (netType() != "wifi") return "NONET"
-            startDiscovery()
-            return "ok"
-        }
-
-        @JavascriptInterface
-        fun nsdStop(): String {
-            stopDiscovery()
-            return "ok"
-        }
-
-        @JavascriptInterface
-        fun nsdList(): String {
-            val arr = StringBuilder("[")
-            synchronized(foundDevices) {
-                var first = true
-                for ((_, d) in foundDevices) {
-                    val host = d.host ?: continue
-                    val code = d.code ?: continue
-                    if (!first) arr.append(",")
-                    arr.append("{\"name\":\"").append(jsonEsc(d.name))
-                        .append("\",\"url\":\"http://").append(host).append(":").append(d.port)
-                        .append("/?k=").append(code).append("\"}")
-                    first = false
-                }
-            }
-            return arr.append("]").toString()
-        }
-
-        @JavascriptInterface
-        fun notify(title: String, body: String): String {
-            return pushNotify(title, body)
-        }
-
-        @JavascriptInterface
         fun saveIncoming(id: String): String {
             val s = server ?: return "ERR"
             val name = s.entryName(id) ?: return "ERR"
-            val mime = guessMime(baseName(name))
-            Thread {
-                try {
-                    val total = s.entrySize(id)
-                    s.markSave(id, 0, total)
-                    if (Build.VERSION.SDK_INT >= 29) {
-                        val dirPart = parentDir(name)
-                        val values = ContentValues()
-                        values.put(MediaStore.MediaColumns.DISPLAY_NAME, uniqueMediaName(name))
-                        values.put(MediaStore.MediaColumns.MIME_TYPE, mime)
-                        values.put(
-                            MediaStore.MediaColumns.RELATIVE_PATH,
-                            Environment.DIRECTORY_DOWNLOADS + "/PairFiles" +
-                                if (dirPart.isEmpty()) "" else "/" + dirPart
-                        )
-                        val dest = contentResolver.insert(
-                            MediaStore.Downloads.EXTERNAL_CONTENT_URI, values
-                        ) ?: throw Exception("insert failed")
-                        contentResolver.openOutputStream(dest)!!.use { o ->
-                            copyWithProgress(s, id, o)
-                        }
-                    } else {
-                        val dir = File(
-                            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                            "PairFiles" + if (parentDir(name).isEmpty()) "" else "/" + parentDir(name)
-                        )
-                        dir.mkdirs()
-                        val f = File(dir, uniqueName(dir, baseName(name)))
-                        f.outputStream().use { o ->
-                            copyWithProgress(s, id, o)
-                        }
+            val mime = guessMime(name)
+            return try {
+                if (Build.VERSION.SDK_INT >= 29) {
+                    val values = ContentValues()
+                    values.put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                    values.put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                    values.put(
+                        MediaStore.MediaColumns.RELATIVE_PATH,
+                        Environment.DIRECTORY_DOWNLOADS + "/PairFiles"
+                    )
+                    val dest = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        ?: return "ERR"
+                    val out = contentResolver.openOutputStream(dest) ?: return "ERR"
+                    out.use { o ->
+                        s.openStream(id).use { i: InputStream -> i.copyTo(o) }
                     }
-                    s.markSave(id, -1, -1) // done
-                    runOnUiThread {
-                        Toast.makeText(
-                            this@MainActivity,
-                            "Сохранено: Загрузки/PairFiles", Toast.LENGTH_SHORT
-                        ).show()
+                } else {
+                    val dir = File(
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                        "PairFiles"
+                    )
+                    dir.mkdirs()
+                    val f = File(dir, uniqueName(dir, name))
+                    f.outputStream().use { o ->
+                        s.openStream(id).use { i: InputStream -> i.copyTo(o) }
                     }
-                } catch (e: Exception) {
-                    s.markSave(id, -2, -1) // error
                 }
-            }.start()
-            return "ok"
-        }
-
-        @JavascriptInterface
-        fun saveStatus(id: String): String {
-            val s = server ?: return "none"
-            return s.saveStatus(id)
-        }
-
-        private fun copyWithProgress(s: LocalServer, id: String, out: java.io.OutputStream) {
-            val src = s.openStream(id)
-            src.use { i ->
-                val buf = ByteArray(65536)
-                var done = 0L
-                while (true) {
-                    val n = i.read(buf)
-                    if (n < 0) break
-                    out.write(buf, 0, n)
-                    done += n
-                    s.markSave(id, done, s.entrySize(id))
+                runOnUiThread {
+                    Toast.makeText(
+                        this@MainActivity, "Сохранено: Загрузки/PairFiles", Toast.LENGTH_SHORT
+                    ).show()
                 }
+                "ok"
+            } catch (e: Exception) {
+                "ERR"
             }
         }
-
-        private fun uniqueMediaName(name: String): String {
-            // MediaStore сам разрулит дубли, просто убираем директорию из имени
-            return baseName(name)
-        }
-
-        private fun jsonEsc(s: String): String {
-            val sb = StringBuilder()
-            for (c in s) {
-                when (c) {
-                    '"' -> sb.append("\\\"")
-                    '\\' -> sb.append("\\\\")
-                    '\n' -> sb.append("\\n")
-                    else -> if (c < ' ') sb.append(' ') else sb.append(c)
-                }
-            }
-            return sb.toString()
-        }
-    }
-
-    private fun baseName(path: String): String {
-        val i = path.lastIndexOf('/')
-        return if (i >= 0) path.substring(i + 1) else path
-    }
-
-    private fun parentDir(path: String): String {
-        val i = path.lastIndexOf('/')
-        return if (i > 0) path.substring(0, i) else ""
     }
 
     private companion object {
         const val FILE_CHOOSER = 1001
         const val PICK_FILES = 102
-        const val PICK_FOLDER = 104
-        const val PERM_WRITE = 103
-        const val PERM_NOTIF = 105
         val LOCAL_IP = Regex("^\\d{1,3}(\\.\\d{1,3}){3}$")
     }
 }

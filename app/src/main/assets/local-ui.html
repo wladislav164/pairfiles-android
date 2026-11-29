@@ -5,104 +5,56 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PairFiles · Локальная передача</title>
 <style>
-:root{
-  --accent:#4f6ef7; --accent-dark:#3b55d9; --danger:#e5484d;
-  --bg:#0f1222; --card:#1a1f35; --card2:#222845; --text:#eef1ff; --muted:#9aa3c7;
-  --line:#2e3557; --ok:#34c98e;
-}
+:root{--bg:#0f1222;--panel:#1a1f35;--panel2:#222845;--line:#2e3557;--accent:#4f6ef7;--accent2:#9333ea;--ok:#34c98e;--muted:#9aa3c7;--text:#e8ecff}
 *{box-sizing:border-box;margin:0;padding:0}
-body{
-  margin:0;font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif;
-  background:radial-gradient(1200px 600px at 80% -10%, #2b3a8f55, transparent),
-             radial-gradient(900px 500px at -10% 110%, #6d28d955, transparent), var(--bg);
-  color:var(--text);min-height:100vh;padding:18px 16px 40px;
-}
-header{padding:0 8px 18px;display:flex;align-items:center;gap:12px;max-width:680px;margin:0 auto;border-bottom:1px solid var(--line)}
-.logo{width:36px;height:36px;border-radius:10px;flex:none;background:linear-gradient(135deg,var(--accent),#9333ea);display:flex;align-items:center;justify-content:center;font-size:18px}
-.logo svg{width:26px;height:26px}
-.brand{font-weight:800;font-size:20px;letter-spacing:.3px}
+body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:20px;max-width:760px;margin:0 auto}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+.brand{font-size:18px;font-weight:800}
 .brand span{color:var(--accent)}
-.tagline{color:var(--muted);font-size:12px}
-.badge{margin-left:auto;background:linear-gradient(135deg,var(--accent),var(--accent-dark));color:#fff;padding:6px 12px;border-radius:999px;font-size:13px;font-weight:700;letter-spacing:1px;flex:none}
-main{width:100%;max-width:680px;margin:0 auto}
-section{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:24px;box-shadow:0 20px 50px -20px rgba(0,0,0,.6);margin-top:14px}
-h2{margin:0 0 12px;font-size:20px}
-button{font:inherit;border:0;border-radius:12px;padding:12px 20px;cursor:pointer;background:linear-gradient(135deg,var(--accent),var(--accent-dark));color:#fff;font-weight:600;transition:transform .1s,opacity .2s}
-button:hover{opacity:.92}button:active{transform:scale(.97)}
-button.ghost{background:var(--card2);color:var(--text);border:1px solid var(--line)}
-button.small{padding:8px 14px;font-size:13px;border-radius:10px}
-a.btn-link{color:var(--accent);font-weight:600;text-decoration:none;white-space:nowrap;padding:8px 14px;border:1px solid var(--accent);border-radius:10px;font-size:13px;cursor:pointer}
-a.btn-link:hover{background:rgba(79,110,247,.12)}
-a.btn-link.del{color:#ff6b70;border-color:#ff6b70}
-a.btn-link.del:hover{background:rgba(229,72,77,.12)}
-.file-card{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:12px}
-.file-head{display:flex;align-items:center;gap:12px}
-.thumb{width:44px;height:44px;border-radius:10px;flex:none;object-fit:cover;background:linear-gradient(135deg,rgba(79,110,247,.30),rgba(124,92,255,.30));display:flex;align-items:center;justify-content:center;font-size:20px}
-.thumb img{width:100%;height:100%;object-fit:cover;border-radius:10px}
-.fname{flex:1;min-width:0;font-weight:600;font-size:14px;word-break:break-all}
-.fsub{color:var(--muted);font-size:12px;margin-top:2px}
-.fbtns{display:flex;gap:8px;flex-wrap:wrap;flex:none}
-.bar{height:8px;border-radius:6px;background:#12152a;margin-top:10px;overflow:hidden}
-.bar>div{height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,var(--accent),#9333ea);transition:width .3s}
-.bar>div.done{background:linear-gradient(90deg,#22b573,var(--ok))}
-.pct{font-size:12px;color:var(--muted);margin-top:6px}
-#batch-bar{display:flex;gap:10px;margin-top:14px;justify-content:flex-end;flex-wrap:wrap}
-#batch-bar[hidden]{display:none}
-.batch-btn{font:inherit;font-size:14px;font-weight:600;cursor:pointer;padding:8px 16px;border-radius:10px;background:transparent;color:var(--accent);border:1px solid var(--accent);transition:background .2s;white-space:nowrap}
-.batch-btn:hover{background:rgba(79,110,247,.12)}
-.batch-btn.del{color:#ff6b70;border-color:#ff6b70}
-.batch-btn.del:hover{background:rgba(229,72,77,.12)}
-.empty{color:var(--muted);font-size:14px;text-align:center;padding:12px 0}
+.badge{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;padding:6px 12px;border-radius:999px;font-size:13px;font-weight:700;letter-spacing:1px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
 .urls{word-break:break-all;font-size:13px;color:var(--muted);margin-top:8px;line-height:1.6}
 .hint{font-size:12px;color:var(--muted);margin-top:12px;line-height:1.5}
+.row{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:none}
+.fname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.fsize{color:var(--muted);font-size:12px;flex-shrink:0}
+button,.btn{cursor:pointer;border:none;border-radius:10px;padding:10px 16px;font-size:14px;font-weight:600;color:#fff;background:linear-gradient(135deg,var(--accent),var(--accent2));text-decoration:none;display:inline-block}
+.btn-ghost{background:none;border:1px solid var(--line);color:var(--muted)}
+.btn-small{padding:6px 10px;font-size:12px;border-radius:8px}
+#bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:10px;display:none}
+#bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));width:0%;transition:width .15s}
+#plabel{font-size:12px;color:var(--muted);margin-top:6px;display:none}
+.empty{color:var(--muted);font-size:14px}
 </style>
 </head>
 <body>
 <header>
-  <div class="logo">
-    <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
-      <path d='M32 20h26l14 14v42a4 4 0 0 1-4 4H32a4 4 0 0 1-4-4V24a4 4 0 0 1 4-4z' fill='white' fill-opacity='.95'/>
-      <path d='M58 20l14 14H58z' fill='#cdd4ff'/>
-    </svg>
-  </div>
-  <div>
-    <div class="brand">Pair<span>Files</span></div>
-    <div class="tagline">локальная сеть · без интернета</div>
-  </div>
+  <div class="brand">Pair<span>Files</span> · локальная сеть</div>
   <div class="badge">код __CODE__</div>
 </header>
-<main>
-  <section>
-    <h2>Отправка</h2>
-    <div style="display:flex;gap:10px;flex-wrap:wrap">
-      <button id="pickBtn">Выбрать файлы</button>
-      <button class="ghost" id="pickDirBtn">Выбрать папку</button>
-    </div>
-    <div class="bar" id="upbar" style="display:none"><div></div></div>
-    <div class="pct" id="uplabel" style="display:none"></div>
-  </section>
 
-  <section>
-    <h2>Файлы сессии</h2>
-    <div id="files" class="empty">Загрузка списка…</div>
-    <div id="batch-bar" hidden>
-      <a class="batch-btn" id="zipLink" href="/zip" download="pairfiles.zip">Скачать всё (ZIP)</a>
-      <button class="batch-btn" id="saveAllBtn" hidden>Сохранить всё</button>
-      <button class="batch-btn del" id="clearBtn">Удалить всё</button>
-    </div>
-  </section>
+<div class="card">
+  <button id="pickBtn">Выбрать файлы для отправки</button>
+  <div id="plabel">Загрузка…</div>
+  <div id="bar"><i></i></div>
+</div>
 
-  <section>
-    <h2 style="font-size:16px">Адрес для других устройств</h2>
-    <div class="hint">Открой на втором устройстве в той же Wi-Fi-сети — попросит этот же код:</div>
-    <div class="urls">__IPS__</div>
-    <div style="margin-top:14px">
-      <button class="ghost small" id="stopBtn">Завершить сессию</button>
-    </div>
-  </section>
+<div class="card">
+  <div id="files" class="empty">Загрузка списка…</div>
+</div>
 
-  <div class="hint">Файлы идут по локальной сети напрямую и без шифрования — пользуйся только в доверенной сети. На компьютере нажми «Скачать», файл упадёт в загрузки браузера; папки скачиваются кнопкой «Скачать всё (ZIP)». На телефоне «Сохранить» кладёт файл в «Загрузки/PairFiles» с сохранением структуры папок.</div>
-</main>
+<div class="card">
+  <div style="font-size:13px;font-weight:600;margin-bottom:4px">Адрес для других устройств</div>
+  <div class="hint">Открой на втором устройстве в той же Wi-Fi-сети — попросит этот же код:</div>
+  <div class="urls">__IPS__</div>
+</div>
+
+<div style="display:flex;gap:10px">
+  <button class="btn-ghost" id="stopBtn">Завершить сессию</button>
+</div>
+
+<div class="hint">Файлы идут по локальной сети напрямую и без шифрования — пользуйся только в доверенной сети. На компьютере нажми «Скачать», файл упадёт в загрузки браузера. На телефоне кнопка «Сохранить» кладёт файл в «Загрузки/PairFiles».</div>
 
 <script>
 var hasBridge = (typeof PairFilesAndroid !== "undefined");
@@ -116,207 +68,100 @@ function fmt(n){
 function esc(s){
   return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
 }
-function isImg(name){
-  return /\.(jpe?g|png|gif|webp|bmp|svg)$/i.test(name);
-}
-function iconFor(name){
-  var m = name.toLowerCase();
-  if(/\.(mp3|wav|ogg|flac|m4a)$/.test(m)) return "🎵";
-  if(/\.(mp4|mkv|webm|avi|mov)$/.test(m)) return "🎬";
-  if(/\.(zip|rar|7z|tar|gz)$/.test(m)) return "🗜️";
-  if(/\.(pdf)$/.test(m)) return "📕";
-  if(/\.(docx?|rtf|odt)$/.test(m)) return "📄";
-  if(/\.(xlsx?|csv|ods)$/.test(m)) return "📊";
-  if(/\.(apk|exe|dmg|deb)$/.test(m)) return "📦";
-  return "📎";
-}
-
-var lastIds = {};   // для уведомлений о новых файлах
-var savePollTimer = null;
 
 function render(list){
   var el = document.getElementById("files");
-  if(!list.length){
-    el.textContent = "Файлов пока нет";
-    el.className = "empty";
-    document.getElementById("batch-bar").hidden = true;
-    return;
-  }
-  document.getElementById("batch-bar").hidden = list.length < 2;
-  document.getElementById("saveAllBtn").hidden = !hasBridge;
-  document.getElementById("zipLink").hidden = hasBridge; // на ПК — ZIP, на телефоне — «Сохранить всё»
-
+  if(!list.length){ el.textContent = "Файлов пока нет"; el.className = "empty"; return; }
   var html = "";
   for(var i = 0; i < list.length; i++){
     var f = list[i];
-    var preview;
-    if(isImg(f.name)){
-      preview = '<span class="thumb"><img src="/file/' + f.id + '" alt=""></span>';
-    } else {
-      preview = '<span class="thumb">' + iconFor(f.name) + '</span>';
-    }
     var acts;
     if(hasBridge){
-      acts = '<button class="small" onclick="saveOne(\'' + f.id + '\')">Сохранить</button>'
-           + '<button class="ghost small" onclick="removeF(\'' + f.id + '\')">×</button>';
+      acts = '<button class="btn btn-small" onclick="saveIncoming(\'' + f.id + '\')">Сохранить</button>'
+           + '<button class="btn-ghost btn-small" onclick="removeF(\'' + f.id + '\')">×</button>';
     } else {
-      acts = '<a class="btn-link" href="/file/' + f.id + '" download="' + esc(f.base) + '">Скачать</a>'
-           + '<a class="btn-link del" href="#" onclick="removeF(\'' + f.id + '\');return false;">×</a>';
+      acts = '<a class="btn btn-small" href="/file/' + f.id + '" download="' + esc(f.name) + '">Скачать</a>'
+           + '<button class="btn-ghost btn-small" onclick="removeF(\'' + f.id + '\')">×</button>';
     }
-    html += '<div class="file-card" id="fc-' + f.id + '">' +
-            '<div class="file-head">' + preview +
-            '<div class="fwrap" style="flex:1;min-width:0"><div class="fname">' + esc(f.name) + '</div>' +
-            '<div class="fsub">' + fmt(f.size) + '</div></div>' +
-            '<div class="fbtns">' + acts + '</div></div>' +
-            '<div class="bar" id="pb-' + f.id + '" style="display:none"><div id="pf-' + f.id + '"></div></div>' +
-            '<div class="pct" id="pt-' + f.id + '" style="display:none"></div>' +
-            '</div>';
+    html += '<div class="row"><div class="fname">' + esc(f.name) + '</div>'
+          + '<div class="fsize">' + fmt(f.size) + '</div>' + acts + '</div>';
   }
   el.innerHTML = html;
   el.className = "";
-
-  // уведомление о новых файлах (только в приложении)
-  if(hasBridge){
-    for(var j = 0; j < list.length; j++){
-      var it = list[j];
-      if(!lastIds[it.id]){
-        lastIds[it.id] = true;
-        if(firstRender) continue; // не спамим при первом открытии страницы
-        PairFilesAndroid.notify("Получен файл", it.name);
-      }
-    }
-  }
 }
-var firstRender = true;
 
 function refresh(){
-  fetch("/list", {cache: "no-store"}).then(function(r){ return r.json(); })
-    .then(function(l){ render(l); firstRender = false; })
-    .catch(function(){});
+  fetch("/list", {cache: "no-store"}).then(function(r){ return r.json(); }).then(render).catch(function(){});
 }
 setInterval(refresh, 2000);
 refresh();
 
-// опрос прогресса сохранения
-function pollSave(){
-  if(!hasBridge || !savingIds.length) return;
-  var stillSaving = [];
-  for(var i = 0; i < savingIds.length; i++){
-    var id = savingIds[i];
-    var st = PairFilesAndroid.saveStatus(id);
-    var bar = document.getElementById("pb-" + id);
-    var fill = document.getElementById("pf-" + id);
-    var pct = document.getElementById("pt-" + id);
-    if(!bar) continue;
-    if(st === "done" || st === "err"){
-      bar.style.display = "none"; pct.style.display = "none";
-      continue;
-    }
-    if(st !== "none"){
-      bar.style.display = "block"; pct.style.display = "block";
-      fill.style.width = st + "%";
-      pct.textContent = "Сохранение… " + st + "%";
-      stillSaving.push(id);
-    } else {
-      stillSaving.push(id);
-    }
-  }
-  savingIds = stillSaving;
-}
-var savingIds = [];
-setInterval(pollSave, 400);
-
-function saveOne(id){
-  if(!hasBridge) return;
-  var r = PairFilesAndroid.saveIncoming(id);
-  if(r === "ok" && savingIds.indexOf(id) < 0) savingIds.push(id);
-}
-function saveAll(){
-  if(!hasBridge) return;
-  fetch("/list", {cache: "no-store"}).then(function(r){ return r.json(); }).then(function(list){
-    for(var i = 0; i < list.length; i++) saveOne(list[i].id);
-  });
-}
-document.getElementById("saveAllBtn").onclick = saveAll;
-function removeF(id){
-  fetch("/remove?id=" + encodeURIComponent(id), {method: "POST"}).then(function(){
-    delete lastIds[id];
-    refresh();
-  });
-}
-document.getElementById("clearBtn").onclick = function(){
-  if(!confirm("Удалить все файлы сессии?")) return;
-  fetch("/clear", {method: "POST"}).then(function(){
-    lastIds = {};
-    refresh();
-  });
-};
-
-// ---- выбор файлов ----
+// ---- отправка с этого устройства ----
+// в приложении — нативный выбор файлов через мост, в браузере — свой input
 var browserInput = document.createElement("input");
-browserInput.type = "file"; browserInput.multiple = true; browserInput.style.display = "none";
+browserInput.type = "file";
+browserInput.multiple = true;
+browserInput.style.display = "none";
 document.body.appendChild(browserInput);
-var browserDir = document.createElement("input");
-browserDir.type = "file"; browserDir.multiple = true; browserDir.webkitdirectory = true; browserDir.style.display = "none";
-document.body.appendChild(browserDir);
 
 document.getElementById("pickBtn").onclick = function(){
   if(hasBridge){
     var r = PairFilesAndroid.pickFiles();
-    if(r === "ERR") alert("Локальная сессия не запущена");
+    if(r === "ERR") alert("Сначала запусти локальную сессию на главном экране приложения");
   } else {
     browserInput.click();
   }
 };
-document.getElementById("pickDirBtn").onclick = function(){
-  if(hasBridge){
-    var r = PairFilesAndroid.pickFolder();
-    if(r === "ERR") alert("Локальная сессия не запущена");
-  } else {
-    browserDir.click();
+
+browserInput.onchange = function(){
+  var files = browserInput.files;
+  if(!files || !files.length) return;
+  var idx = 0;
+  var label = document.getElementById("plabel"), bar = document.getElementById("bar");
+  label.style.display = "block"; bar.style.display = "block";
+  function next(){
+    if(idx >= files.length){
+      browserInput.value = "";
+      label.style.display = "none"; bar.style.display = "none";
+      refresh();
+      return;
+    }
+    var f = files[idx];
+    var xhr = new XMLHttpRequest();
+    xhr.open("POST", "/upload?name=" + encodeURIComponent(f.name), true);
+    xhr.upload.onprogress = function(e){
+      if(e.lengthComputable){
+        bar.firstElementChild.style.width = Math.round(100 * e.loaded / e.total) + "%";
+        label.textContent = f.name + " — " + Math.round(100 * e.loaded / e.total) + "%";
+      }
+    };
+    xhr.onload = function(){ idx++; next(); };
+    xhr.onerror = function(){ idx++; next(); };
+    xhr.send(f);
   }
+  next();
 };
+
+// мост вызовет это после нативного выбора — список подтянется поллером, но ускорим
 window.pfPicked = function(){ refresh(); };
 
-function uploadNext(files, idx, label, bar){
-  if(idx >= files.length){
-    browserInput.value = ""; browserDir.value = "";
-    label.style.display = "none"; bar.style.display = "none";
-    refresh();
-    return;
-  }
-  var f = files[idx];
-  var name = f.webkitRelativePath || f.name;
-  var xhr = new XMLHttpRequest();
-  xhr.open("POST", "/upload?name=" + encodeURIComponent(name), true);
-  xhr.upload.onprogress = function(e){
-    if(e.lengthComputable){
-      bar.firstElementChild.style.width = Math.round(100 * e.loaded / e.total) + "%";
-      label.textContent = name + " — " + Math.round(100 * e.loaded / e.total) + "%";
-    }
-  };
-  xhr.onload = function(){ uploadNext(files, idx + 1, label, bar); };
-  xhr.onerror = function(){ uploadNext(files, idx + 1, label, bar); };
-  xhr.send(f);
+function saveIncoming(id){
+  if(!hasBridge) return;
+  var r = PairFilesAndroid.saveIncoming(id);
+  if(r !== "ok") alert("Не удалось сохранить файл");
 }
-function wireBrowserUpload(input){
-  input.onchange = function(){
-    var files = input.files;
-    if(!files || !files.length) return;
-    var label = document.getElementById("uplabel"), bar = document.getElementById("upbar");
-    label.style.display = "block"; bar.style.display = "block";
-    uploadNext(files, 0, label, bar);
-  };
+
+function removeF(id){
+  fetch("/remove?id=" + encodeURIComponent(id), {method: "POST"}).then(refresh);
 }
-wireBrowserUpload(browserInput);
-wireBrowserUpload(browserDir);
 
 document.getElementById("stopBtn").onclick = function(){
   if(!hasBridge){
     alert("Сессия запущена на телефоне — заверши её там");
     return;
   }
-  PairFilesAndroid.stopLocal(); // сам вернёт на главный экран
+  PairFilesAndroid.stopLocal();
+  location.href = "file:///android_asset/home.html";
 };
 </script>
 </body>

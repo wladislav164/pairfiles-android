@@ -574,7 +574,7 @@ public class LocalServer {
                         .append("\",\"base\":\"").append(jsonEscape(baseName(e.name)))
                         .append("\",\"size\":").append(e.size)
                         .append(",\"origin\":\"").append(e.origin == null ? "phone" : e.origin)
-                        .append(\",\"downloaded\":").append(e.downloaded).append("}");
+                        .append("\",\"downloaded\":")
                 first = false;
             }
         }

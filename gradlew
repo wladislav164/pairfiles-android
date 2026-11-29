@@ -1,12 +1,4 @@
-<html><head><meta name="\&quot;color-scheme\&quot;" content="\&quot;light" dark\"="">
-    <style>
-        pre {
-          content-visibility: auto;
-          line-height: 1.2em;
-          margin: 0;
-        }
-    </style>
-    </head><body><pre style="width: 155ch; contain-intrinsic-height: 302.4em; content-visibility: visible">#!/bin/sh
+#!/bin/sh
 
 #
 # Copyright © 2015-2021 the original authors.
@@ -83,7 +75,7 @@ while
     [ -h "$app_path" ]
 do
     ls=$( ls -ld "$app_path" )
-    link=${ls#*' -&gt; '}
+    link=${ls#*' -> '}
     case $link in             #(
       /*)   app_path=$link ;; #(
       *)    app_path=$APP_HOME$link ;;
@@ -94,7 +86,7 @@ done
 # shellcheck disable=SC2034
 APP_BASE_NAME=${0##*/}
 # Discard cd standard output in case $CDPATH is set (https://github.com/gradle/gradle/issues/25036)
-APP_HOME=$( cd -P "${APP_HOME:-./}" &gt; /dev/null &amp;&amp; printf '%s
+APP_HOME=$( cd -P "${APP_HOME:-./}" > /dev/null && printf '%s
 ' "$PWD" ) || exit
 
 # Use the maximum available, or set MAX_FD != -1 to use that value.
@@ -102,14 +94,14 @@ MAX_FD=maximum
 
 warn () {
     echo "$*"
-} &gt;&amp;2
+} >&2
 
 die () {
     echo
     echo "$*"
     echo
     exit 1
-} &gt;&amp;2
+} >&2
 
 # OS specific support (must be 'true' or 'false').
 cygwin=false
@@ -142,7 +134,7 @@ location of your Java installation."
     fi
 else
     JAVACMD=java
-    if ! command -v java &gt;/dev/null 2&gt;&amp;1
+    if ! command -v java >/dev/null 2>&1
     then
         die "ERROR: JAVA_HOME is not set and no 'java' command could be found in your PATH.
 
@@ -152,7 +144,7 @@ location of your Java installation."
 fi
 
 # Increase the maximum file descriptors if we can.
-if ! "$cygwin" &amp;&amp; ! "$darwin" &amp;&amp; ! "$nonstop" ; then
+if ! "$cygwin" && ! "$darwin" && ! "$nonstop" ; then
     case $MAX_FD in #(
       max*)
         # In POSIX sh, ulimit -H is undefined. That's why the result is checked to see if it worked.
@@ -226,7 +218,7 @@ set -- \
         "$@"
 
 # Stop when "xargs" is not available.
-if ! command -v xargs &gt;/dev/null 2&gt;&amp;1
+if ! command -v xargs >/dev/null 2>&1
 then
     die "xargs is not available"
 fi
@@ -237,7 +229,7 @@ fi
 #
 # In Bash we could simply go:
 #
-#   readarray ARGS &lt; &lt;( xargs -n1 &lt;&lt;&lt;"$var" ) &amp;&amp;
+#   readarray ARGS < <( xargs -n1 <<<"$var" ) &&
 #   set -- "${ARGS[@]}" "$@"
 #
 # but POSIX shell has neither arrays nor command substitution, so instead we
@@ -253,9 +245,8 @@ fi
 eval "set -- $(
         printf '%s\n' "$DEFAULT_JVM_OPTS $JAVA_OPTS $GRADLE_OPTS" |
         xargs -n1 |
-        sed ' s~[^-[:alnum:]+,./:=@_]~\\&amp;~g; ' |
+        sed ' s~[^-[:alnum:]+,./:=@_]~\\&~g; ' |
         tr '\n' ' '
     )" '"$@"'
 
 exec "$JAVACMD" "$@"
-</pre></body></html>

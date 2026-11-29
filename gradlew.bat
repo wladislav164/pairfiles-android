@@ -1,12 +1,4 @@
-<html><head><meta name="\&quot;color-scheme\&quot;" content="\&quot;light" dark\"="">
-    <style>
-        pre {
-          content-visibility: auto;
-          line-height: 1.2em;
-          margin: 0;
-        }
-    </style>
-    </head><body><pre style="width: 161ch; contain-intrinsic-height: 112.8em; content-visibility: visible">@rem
+@rem
 @rem Copyright 2015 the original author or authors.
 @rem
 @rem Licensed under the Apache License, Version 2.0 (the "License");
@@ -50,14 +42,14 @@ set DEFAULT_JVM_OPTS=-Dfile.encoding=UTF-8 "-Xmx64m" "-Xms64m"
 if defined JAVA_HOME goto findJavaFromJavaHome
 
 set JAVA_EXE=java.exe
-%JAVA_EXE% -version &gt;NUL 2&gt;&amp;1
+%JAVA_EXE% -version >NUL 2>&1
 if %ERRORLEVEL% equ 0 goto execute
 
-echo. 1&gt;&amp;2
-echo ERROR: JAVA_HOME is not set and no 'java' command could be found in your PATH. 1&gt;&amp;2
-echo. 1&gt;&amp;2
-echo Please set the JAVA_HOME variable in your environment to match the 1&gt;&amp;2
-echo location of your Java installation. 1&gt;&amp;2
+echo. 1>&2
+echo ERROR: JAVA_HOME is not set and no 'java' command could be found in your PATH. 1>&2
+echo. 1>&2
+echo Please set the JAVA_HOME variable in your environment to match the 1>&2
+echo location of your Java installation. 1>&2
 
 goto fail
 
@@ -67,11 +59,11 @@ set JAVA_EXE=%JAVA_HOME%/bin/java.exe
 
 if exist "%JAVA_EXE%" goto execute
 
-echo. 1&gt;&amp;2
-echo ERROR: JAVA_HOME is set to an invalid directory: %JAVA_HOME% 1&gt;&amp;2
-echo. 1&gt;&amp;2
-echo Please set the JAVA_HOME variable in your environment to match the 1&gt;&amp;2
-echo location of your Java installation. 1&gt;&amp;2
+echo. 1>&2
+echo ERROR: JAVA_HOME is set to an invalid directory: %JAVA_HOME% 1>&2
+echo. 1>&2
+echo Please set the JAVA_HOME variable in your environment to match the 1>&2
+echo location of your Java installation. 1>&2
 
 goto fail
 
@@ -100,4 +92,3 @@ exit /b %EXIT_CODE%
 if "%OS%"=="Windows_NT" endlocal
 
 :omega
-</pre></body></html>

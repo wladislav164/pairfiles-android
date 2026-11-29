@@ -5,38 +5,50 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PairFiles · Вход</title>
 <style>
-:root{--bg:#0f1222;--panel:#1a1f35;--panel2:#222845;--line:#2e3557;--accent:#4f6ef7;--accent2:#9333ea;--muted:#9aa3c7;--text:#e8ecff}
+:root{
+  --accent:#4f6ef7; --accent-dark:#3b55d9;
+  --bg:#0f1222; --card:#1a1f35; --card2:#222845; --text:#eef1ff; --muted:#9aa3c7; --line:#2e3557;
+}
 *{box-sizing:border-box;margin:0;padding:0}
-html,body{height:100%}
-body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;align-items:center;justify-content:center;padding:20px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:24px;max-width:360px;width:100%;text-align:center}
-.brand{font-size:22px;font-weight:800;margin-bottom:6px}
-.brand span{color:var(--accent)}
-p{color:var(--muted);font-size:13px;line-height:1.5;margin-bottom:16px}
-input{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:12px;color:var(--text);font-size:26px;font-weight:800;letter-spacing:8px;text-align:center;padding:12px;outline:none}
+body{
+  margin:0;font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif;
+  background:radial-gradient(1200px 600px at 80% -10%, #2b3a8f55, transparent),
+             radial-gradient(900px 500px at -10% 110%, #6d28d955, transparent), var(--bg);
+  color:var(--text);min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;
+}
+section{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:32px 28px;box-shadow:0 20px 50px -20px rgba(0,0,0,.6);width:100%;max-width:340px;text-align:center}
+.logo{width:36px;height:36px;border-radius:10px;flex:none;background:linear-gradient(135deg,var(--accent),#9333ea);display:flex;align-items:center;justify-content:center;font-size:18px;margin:0 auto 12px}
+.logo svg{width:26px;height:26px}
+h1{font-size:20px;margin-bottom:8px}
+p{color:var(--muted);font-size:13px;line-height:1.5;margin-bottom:18px}
+input{font:inherit;padding:12px 14px;border:1px solid var(--line);border-radius:12px;width:100%;text-align:center;font-size:22px;letter-spacing:8px;background:var(--card2);color:var(--text);outline:none;transition:border-color .2s;margin-bottom:12px}
 input:focus{border-color:var(--accent)}
-button{cursor:pointer;border:none;border-radius:12px;padding:13px 20px;font-size:15px;font-weight:700;color:#fff;background:linear-gradient(135deg,var(--accent),var(--accent2));width:100%;margin-top:12px}
-#err{color:#ff6b6b;font-size:13px;margin-top:10px;min-height:16px}
+button{font:inherit;border:0;border-radius:12px;padding:13px 22px;cursor:pointer;background:linear-gradient(135deg,var(--accent),var(--accent-dark));color:#fff;font-weight:600;width:100%}
+.err{color:#ff8a8f;font-size:13px;min-height:18px;margin-top:10px}
 </style>
 </head>
 <body>
-<div class="card">
-  <div class="brand">📄 Pair<span>Files</span></div>
-  <p>Введите код локальной сессии — он показан на устройстве, которое поделилось файлами</p>
-  <input id="code" maxlength="4" inputmode="numeric" pattern="[0-9]*" placeholder="0000" autocomplete="off">
-  <button onclick="go()">Войти</button>
-  <div id="err">__MSG__</div>
-</div>
+<section>
+  <div class="logo">
+    <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+      <path d='M32 20h26l14 14v42a4 4 0 0 1-4 4H32a4 4 0 0 1-4-4V24a4 4 0 0 1 4-4z' fill='white' fill-opacity='.95'/>
+      <path d='M58 20l14 14H58z' fill='#cdd4ff'/>
+    </svg>
+  </div>
+  <h1>PairFiles</h1>
+  <p>Введите код с телефона — устройства должны быть в одной Wi-Fi-сети.</p>
+  <form onsubmit="go(); return false;">
+    <input id="k" maxlength="4" inputmode="numeric" pattern="[0-9]*" placeholder="0000" autocomplete="off" autofocus>
+    <button type="submit">Подключиться</button>
+  </form>
+  <div class="err" id="err">__MSG__</div>
+</section>
 <script>
 function go(){
-  var v = document.getElementById("code").value.trim();
-  if(!/^\d{4}$/.test(v)){ document.getElementById("err").textContent = "Введите 4 цифры"; return; }
-  location.replace("/?k=" + v);
+  var v = document.getElementById("k").value.trim();
+  if(/^\d{4}$/.test(v)) location.href = "/?k=" + v;
 }
-document.getElementById("code").addEventListener("keydown", function(e){
-  if(e.key === "Enter") go();
-});
-document.getElementById("code").focus();
+document.getElementById("k").focus();
 </script>
 </body>
 </html>

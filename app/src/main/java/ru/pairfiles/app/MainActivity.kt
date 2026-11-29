@@ -13,8 +13,6 @@ import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
-import android.nsd.NsdManager
-import android.nsd.NsdServiceInfo
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
@@ -38,6 +36,9 @@ import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
 import java.io.File
 import java.io.InputStream
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
 import java.util.concurrent.ConcurrentHashMap
 
 class MainActivity : AppCompatActivity() {
@@ -45,13 +46,18 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var server: LocalServer? = null
-    private var nsdManager: NsdManager? = null
-    private var discoveryListener: NsdManager.DiscoveryListener? = null
-    private var registrationListener: NsdManager.RegistrationListener? = null
+    private var discoverySocket: DatagramSocket? = null
+    private var discoveryThread: Thread? = null
+    private var announceThread: Thread? = null
+    @Volatile private var discoveryRunning = false
+    @Volatile private var announceRunning = false
+    private var ownService: String? = null
     private val foundDevices = LinkedHashMap<String, FoundDevice>()
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    private class FoundDevice(var name: String, var host: String?, var port: Int, var code: String?)
+    private class FoundDevice(var name: String, var host: String?, var port: Int, var code: String?) {
+        var seen: Long = System.currentTimeMillis()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -265,96 +271,97 @@ class MainActivity : AppCompatActivity() {
     private fun getUserData(f: DocumentFile): String? = userData[f.uri.toString()]
     private fun putUserData(f: DocumentFile, value: String) { userData[f.uri.toString()] = value }
 
-    // ---------------- NSD: обнаружение устройств в сети ----------------
-
-    private fun serviceType(): String = "_pairfiles._tcp."
-
-    private fun ensureNsd(): NsdManager? {
-        if (nsdManager == null) {
-            nsdManager = getSystemService(Context.NSD_SERVICE) as? NsdManager
-        }
-        return nsdManager
-    }
+    // ---------------- обнаружение устройств: UDP-объявления ----------------
 
     private fun startDiscovery() {
-        val nm = ensureNsd() ?: return
-        if (discoveryListener != null) return
-        val listener = object : NsdManager.DiscoveryListener {
-            override fun onDiscoveryStarted(serviceType: String) {}
-            override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
-                discoveryListener = null
+        if (discoveryRunning) return
+        discoveryRunning = true
+        discoveryThread = Thread {
+            try {
+                val sock = DatagramSocket(47808)
+                sock.broadcast = true
+                sock.reuseAddress = true
+                discoverySocket = sock
+                val buf = ByteArray(2048)
+                while (discoveryRunning) {
+                    val p = DatagramPacket(buf, buf.size)
+                    sock.receive(p)
+                    val msg = String(p.data, 0, p.length, Charsets.UTF_8).trim()
+                    val from = p.address?.hostAddress ?: continue
+                    if (!msg.startsWith("PF1|")) continue
+                    val parts = msg.split("|")
+                    if (parts.size < 4) continue
+                    val code = parts[1]
+                    val port = parts[2].toIntOrNull() ?: continue
+                    addFoundDevice(from, port, code, parts[3])
+                }
+            } catch (ignored: Exception) {
             }
-            override fun onDiscoveryStopped(serviceType: String) {}
-            override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {
-                discoveryListener = null
-            }
-            override fun onServiceFound(serviceInfo: NsdServiceInfo) {
-                // не показываем собственный сервер
-                val own = server
-                if (own != null && own.isRunning && serviceInfo.port == own.port) return
-                nm.resolveService(serviceInfo, object : NsdManager.ResolveListener {
-                    override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) {}
-                    override fun onServiceResolved(info: NsdServiceInfo) {
-                        // атрибуты — Map<ByteArray, ByteArray>: сравниваем ключи как строки
-                        val code = info.attributes.entries
-                            .firstOrNull { String(it.key, Charsets.US_ASCII) == "k" }
-                            ?.let { String(it.value, Charsets.UTF_8) }
-                        synchronized(foundDevices) {
-                            foundDevices[info.serviceName] = FoundDevice(
-                                info.serviceName, info.host?.hostAddress, info.port, code
-                            )
+        }
+        discoveryThread?.start()
+        startAnnounce()
+    }
+
+    private fun addFoundDevice(host: String, port: Int, code: String, name: String) {
+        val own = server
+        if (own != null && own.isRunning && own.port == port && own.code == code) return // себя не показываем
+        val key = host + ":" + port
+        synchronized(foundDevices) {
+            val ex = foundDevices[key]
+            if (ex != null) { ex.seen = System.currentTimeMillis(); return }
+            foundDevices[key] = FoundDevice(name, host, port, code)
+        }
+    }
+
+    private fun startAnnounce() {
+        if (announceRunning) return
+        announceRunning = true
+        announceThread = Thread {
+            try {
+                val sock = DatagramSocket()
+                sock.broadcast = true
+                while (announceRunning) {
+                    val own = ownService
+                    if (own != null) {
+                        try {
+                            val bytes = own.toByteArray(Charsets.UTF_8)
+                            sock.send(DatagramPacket(
+                                bytes, bytes.size,
+                                InetAddress.getByName("255.255.255.255"), 47808
+                            ))
+                        } catch (ignored: Exception) {
                         }
                     }
-                })
-            }
-            override fun onServiceLost(serviceInfo: NsdServiceInfo) {
-                synchronized(foundDevices) { foundDevices.remove(serviceInfo.serviceName) }
+                    // не отвечающие устройства убираем
+                    val now = System.currentTimeMillis()
+                    synchronized(foundDevices) {
+                        val en = foundDevices.entries.iterator()
+                        while (en.hasNext()) {
+                            if (now - en.next().value.seen > 8000) en.remove()
+                        }
+                    }
+                    Thread.sleep(1000)
+                }
+            } catch (ignored: Exception) {
             }
         }
-        discoveryListener = listener
-        try {
-            nm.discoverServices(serviceType(), NsdManager.PROTOCOL_DNS_SD, listener)
-        } catch (e: Exception) {
-            discoveryListener = null
-        }
+        announceThread?.start()
     }
 
     private fun stopDiscovery() {
-        val nm = nsdManager ?: return
-        val l = discoveryListener ?: return
-        discoveryListener = null
-        try { nm.stopServiceDiscovery(l) } catch (e: Exception) {}
+        discoveryRunning = false
+        announceRunning = false
+        try { discoverySocket?.close() } catch (ignored: Exception) {}
+        discoverySocket = null
         synchronized(foundDevices) { foundDevices.clear() }
     }
 
     fun registerLocalService(port: Int, code: String) {
-        val nm = ensureNsd() ?: return
-        unregisterLocalService()
-        val info = NsdServiceInfo().apply {
-            serviceName = "PairFiles · " + (Build.MODEL ?: "устройство")
-            serviceType = serviceType()
-            setPort(port)
-            setAttribute("k", code)
-        }
-        val listener = object : NsdManager.RegistrationListener {
-            override fun onServiceRegistered(serviceInfo: NsdServiceInfo) {}
-            override fun onRegistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {}
-            override fun onServiceUnregistered(serviceInfo: NsdServiceInfo) {}
-            override fun onUnregistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {}
-        }
-        registrationListener = listener
-        try {
-            nm.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener)
-        } catch (e: Exception) {
-            registrationListener = null
-        }
+        ownService = "PF1|" + code + "|" + port + "|" + (Build.MODEL ?: "устройство")
     }
 
     fun unregisterLocalService() {
-        val nm = nsdManager ?: return
-        val l = registrationListener ?: return
-        registrationListener = null
-        try { nm.unregisterService(l) } catch (e: Exception) {}
+        ownService = null
     }
 
     // ---------------- уведомления ----------------

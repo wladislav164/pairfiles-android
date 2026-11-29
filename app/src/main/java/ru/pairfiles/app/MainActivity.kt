@@ -188,8 +188,8 @@ class MainActivity : AppCompatActivity() {
             return
         }
         if (requestCode == PICK_FOLDER) {
-            if (resultCode == RESULT_OK && data != null && data.data != null) {
-                val tree = data.data
+            if (resultCode == RESULT_OK && data != null) {
+                val tree = data.data ?: return
                 try {
                     contentResolver.takePersistableUriPermission(
                         tree, Intent.FLAG_GRANT_READ_URI_PERMISSION
@@ -295,7 +295,10 @@ class MainActivity : AppCompatActivity() {
                 nm.resolveService(serviceInfo, object : NsdManager.ResolveListener {
                     override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) {}
                     override fun onServiceResolved(info: NsdServiceInfo) {
-                        val code = info.attributes["k"]?.let { String(it, Charsets.UTF_8) }
+                        // атрибуты — Map<ByteArray, ByteArray>: сравниваем ключи как строки
+                        val code = info.attributes.entries
+                            .firstOrNull { String(it.key, Charsets.US_ASCII) == "k" }
+                            ?.let { String(it.value, Charsets.UTF_8) }
                         synchronized(foundDevices) {
                             foundDevices[info.serviceName] = FoundDevice(
                                 info.serviceName, info.host?.hostAddress, info.port, code
@@ -590,6 +593,7 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                     s.markSave(id, -1, -1) // done
+                    s.markDownloaded(id) // сохранён на этом устройстве — помечаем как скачанный
                     runOnUiThread {
                         Toast.makeText(
                             this@MainActivity,

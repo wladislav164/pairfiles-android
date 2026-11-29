@@ -45,6 +45,8 @@ public class LocalServer {
         long size;
         Uri uri;       // файл, выбранный через SAF на этом устройстве
         File file;     // файл, загруженный с другого устройства
+        String origin; // "phone" — добавлен на этом телефоне, "remote" — загружен вторым устройством
+        boolean downloaded; // вторая сторона уже забрала файл
     }
 
     private final Context ctx;
@@ -125,8 +127,17 @@ public class LocalServer {
         e.name = sanitizePath(path);
         e.size = size;
         e.uri = uri;
+        e.origin = "phone";
         synchronized (entries) {
             entries.put(e.id, e);
+        }
+    }
+
+    /** отметить файл как полученный второй стороной (вызывается из MainActivity после сохранения) */
+    public void markDownloaded(String id) {
+        synchronized (entries) {
+            Entry e = entries.get(id);
+            if (e != null) e.downloaded = true;
         }
     }
 
@@ -434,6 +445,7 @@ public class LocalServer {
         e.name = name;
         e.size = f.length();
         e.file = f;
+        e.origin = "remote";
         synchronized (entries) {
             entries.put(id, e);
         }
@@ -475,6 +487,10 @@ public class LocalServer {
             while ((n = src.read(buf)) > 0) {
                 os.write(buf, 0, n);
             }
+            // файл доехал целиком — помечаем как скачанный (для карточки «✓ скачан»)
+            synchronized (entries) {
+                e.downloaded = true;
+            }
         } catch (Exception ignored) {
         } finally {
             try {
@@ -486,9 +502,13 @@ public class LocalServer {
 
     /** ZIP со всеми файлами сессии — для кнопки «Скачать всё» на ПК */
     private void serveZip(Socket sock) {
+        // ZIP — только файлы, которых у запрашивающего нет: на ПК это файлы, добавленные на телефоне
         List<Entry> snapshot;
         synchronized (entries) {
-            snapshot = new ArrayList<>(entries.values());
+            snapshot = new ArrayList<>();
+            for (Entry e : entries.values()) {
+                if ("phone".equals(e.origin)) snapshot.add(e);
+            }
         }
         if (snapshot.isEmpty()) {
             sendText(sock, 200, "application/json", "{\"ok\":true,\"empty\":true}", null);
@@ -529,6 +549,10 @@ public class LocalServer {
             }
             zip.finish();
             zip.flush();
+            // ZIP доехал целиком — всё, что в него попало, считаем скачанным
+            synchronized (entries) {
+                for (Entry e : snapshot) e.downloaded = true;
+            }
         } catch (Exception ignored) {
         }
     }
@@ -542,7 +566,9 @@ public class LocalServer {
                 sb.append("{\"id\":\"").append(e.id)
                         .append("\",\"name\":\"").append(jsonEscape(e.name))
                         .append("\",\"base\":\"").append(jsonEscape(baseName(e.name)))
-                        .append("\",\"size\":").append(e.size).append("}");
+                        .append("\",\"size\":").append(e.size)
+                        .append(",\"origin\":\"").append(e.origin == null ? "phone" : e.origin)
+                        .append(",\"downloaded\":").append(e.downloaded).append("}");
                 first = false;
             }
         }

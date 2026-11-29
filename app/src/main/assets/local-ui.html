@@ -41,6 +41,7 @@ a.btn-link.del:hover{background:rgba(229,72,77,.12)}
 .thumb img{width:100%;height:100%;object-fit:cover;border-radius:10px}
 .fname{flex:1;min-width:0;font-weight:600;font-size:14px;word-break:break-all}
 .fsub{color:var(--muted);font-size:12px;margin-top:2px}
+.dlbadge{color:var(--ok);font-weight:700}
 .fbtns{display:flex;gap:8px;flex-wrap:wrap;flex:none}
 .bar{height:8px;border-radius:6px;background:#12152a;margin-top:10px;overflow:hidden}
 .bar>div{height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,var(--accent),#9333ea);transition:width .3s}
@@ -101,7 +102,7 @@ a.btn-link.del:hover{background:rgba(229,72,77,.12)}
     </div>
   </section>
 
-  <div class="hint">Файлы идут по локальной сети напрямую и без шифрования — пользуйся только в доверенной сети. На компьютере нажми «Скачать», файл упадёт в загрузки браузера; папки скачиваются кнопкой «Скачать всё (ZIP)». На телефоне «Сохранить» кладёт файл в «Загрузки/PairFiles» с сохранением структуры папок.</div>
+  <div class="hint">Файлы идут по локальной сети напрямую и без шифрования — пользуйся только в доверенной сети. У кого файл уже есть — кнопки скачивания нет, вместо неё отметка «у вас»; когда вторая сторона забрала файл, на карточке появляется «✓ скачан». На компьютере «Скачать» — в загрузки браузера; папки скачиваются кнопкой «Скачать всё (ZIP)». На телефоне «Сохранить» кладёт файл в «Загрузки/PairFiles» с сохранением структуры папок.</div>
 </main>
 
 <script>
@@ -143,8 +144,14 @@ function render(list){
     return;
   }
   document.getElementById("batch-bar").hidden = list.length < 2;
-  document.getElementById("saveAllBtn").hidden = !hasBridge;
-  document.getElementById("zipLink").hidden = hasBridge; // на ПК — ZIP, на телефоне — «Сохранить всё»
+  // «Сохранить всё» на телефоне — только чужие файлы; ZIP на ПК — только файлы с телефона
+  var remoteCount = 0, phoneCount = 0;
+  for(var k = 0; k < list.length; k++){
+    if(list[k].origin === "remote") remoteCount++;
+    if(list[k].origin === "phone") phoneCount++;
+  }
+  document.getElementById("saveAllBtn").hidden = !hasBridge || remoteCount === 0;
+  document.getElementById("zipLink").hidden = hasBridge || phoneCount === 0;
 
   var html = "";
   for(var i = 0; i < list.length; i++){
@@ -155,18 +162,22 @@ function render(list){
     } else {
       preview = '<span class="thumb">' + iconFor(f.name) + '</span>';
     }
+    var downloadable = hasBridge ? (f.origin === "remote") : (f.origin === "phone");
     var acts;
-    if(hasBridge){
-      acts = '<button class="small" onclick="saveOne(\'' + f.id + '\')">Сохранить</button>'
-           + '<button class="ghost small" onclick="removeF(\'' + f.id + '\')">×</button>';
+    if(downloadable){
+      acts = hasBridge
+        ? '<button class="small" onclick="saveOne(\'' + f.id + '\')">Сохранить</button>'
+        : '<a class="btn-link" href="/file/' + f.id + '" download="' + esc(f.base) + '">Скачать</a>';
     } else {
-      acts = '<a class="btn-link" href="/file/' + f.id + '" download="' + esc(f.base) + '">Скачать</a>'
-           + '<a class="btn-link del" href="#" onclick="removeF(\'' + f.id + '\');return false;">×</a>';
+      // файл уже есть на этом устройстве — кнопки скачивания нет
+      acts = '';
     }
+    acts += '<button class="ghost small" onclick="removeF(\'' + f.id + '\')">×</button>';
     html += '<div class="file-card" id="fc-' + f.id + '">' +
             '<div class="file-head">' + preview +
             '<div class="fwrap" style="flex:1;min-width:0"><div class="fname">' + esc(f.name) + '</div>' +
-            '<div class="fsub">' + fmt(f.size) + '</div></div>' +
+            '<div class="fsub">' + fmt(f.size) +
+            (f.downloaded ? ' · <span class="dlbadge">✓ скачан</span>' : (downloadable ? '' : ' · у вас')) + '</div></div>' +
             '<div class="fbtns">' + acts + '</div></div>' +
             '<div class="bar" id="pb-' + f.id + '" style="display:none"><div id="pf-' + f.id + '"></div></div>' +
             '<div class="pct" id="pt-' + f.id + '" style="display:none"></div>' +
@@ -175,18 +186,25 @@ function render(list){
   el.innerHTML = html;
   el.className = "";
 
-  // уведомление о новых файлах (только в приложении)
+  // уведомления о новых файлах и о том, что второй скачал твой
   if(hasBridge){
     for(var j = 0; j < list.length; j++){
       var it = list[j];
-      if(!lastIds[it.id]){
-        lastIds[it.id] = true;
+      var prev = dlState[it.id];
+      if(prev === undefined){
+        dlState[it.id] = { downloaded: !!it.downloaded };
         if(firstRender) continue; // не спамим при первом открытии страницы
-        PairFilesAndroid.notify("Получен файл", it.name);
+        if(it.origin === "remote") PairFilesAndroid.notify("Получен файл", it.name);
+      } else {
+        if(it.downloaded && !prev.downloaded){
+          dlState[it.id].downloaded = true;
+          PairFilesAndroid.notify("Файл скачан", it.name);
+        }
       }
     }
   }
 }
+var dlState = {};
 var firstRender = true;
 
 function refresh(){
@@ -210,6 +228,7 @@ function pollSave(){
     if(!bar) continue;
     if(st === "done" || st === "err"){
       bar.style.display = "none"; pct.style.display = "none";
+      if(doneIds.indexOf(id) < 0){ doneIds.push(id); refresh(); } // перерисовать с отметкой «✓ скачан»
       continue;
     }
     if(st !== "none"){
@@ -224,6 +243,7 @@ function pollSave(){
   savingIds = stillSaving;
 }
 var savingIds = [];
+var doneIds = [];
 setInterval(pollSave, 400);
 
 function saveOne(id){
@@ -234,7 +254,7 @@ function saveOne(id){
 function saveAll(){
   if(!hasBridge) return;
   fetch("/list", {cache: "no-store"}).then(function(r){ return r.json(); }).then(function(list){
-    for(var i = 0; i < list.length; i++) saveOne(list[i].id);
+    for(var i = 0; i < list.length; i++) if(list[i].origin === "remote") saveOne(list[i].id);
   });
 }
 document.getElementById("saveAllBtn").onclick = saveAll;

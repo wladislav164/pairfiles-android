@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PairFiles · Локальная передача</title>
+<style>
+:root{--bg:#0f1222;--panel:#1a1f35;--panel2:#222845;--line:#2e3557;--accent:#4f6ef7;--accent2:#9333ea;--ok:#34c98e;--muted:#9aa3c7;--text:#e8ecff}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:20px;max-width:760px;margin:0 auto}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+.brand{font-size:18px;font-weight:800}
+.brand span{color:var(--accent)}
+.badge{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;padding:6px 12px;border-radius:999px;font-size:13px;font-weight:700;letter-spacing:1px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.urls{word-break:break-all;font-size:13px;color:var(--muted);margin-top:8px;line-height:1.6}
+.hint{font-size:12px;color:var(--muted);margin-top:12px;line-height:1.5}
+.row{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:none}
+.fname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.fsize{color:var(--muted);font-size:12px;flex-shrink:0}
+button,.btn{cursor:pointer;border:none;border-radius:10px;padding:10px 16px;font-size:14px;font-weight:600;color:#fff;background:linear-gradient(135deg,var(--accent),var(--accent2));text-decoration:none;display:inline-block}
+.btn-ghost{background:none;border:1px solid var(--line);color:var(--muted)}
+.btn-small{padding:6px 10px;font-size:12px;border-radius:8px}
+#bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:10px;display:none}
+#bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));width:0%;transition:width .15s}
+#plabel{font-size:12px;color:var(--muted);margin-top:6px;display:none}
+.empty{color:var(--muted);font-size:14px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Pair<span>Files</span> · локальная сеть</div>
+  <div class="badge">код __CODE__</div>
+</header>
+
+<div class="card">
+  <button id="pickBtn">Выбрать файлы для отправки</button>
+  <div id="plabel">Загрузка…</div>
+  <div id="bar"><i></i></div>
+</div>
+
+<div class="card">
+  <div id="files" class="empty">Загрузка списка…</div>
+</div>
+
+<div class="card">
+  <div style="font-size:13px;font-weight:600;margin-bottom:4px">Адрес для других устройств</div>
+  <div class="hint">Открой на втором устройстве в той же Wi-Fi-сети — попросит этот же код:</div>
+  <div class="urls">__IPS__</div>
+</div>
+
+<div style="display:flex;gap:10px">
+  <button class="btn-ghost" id="stopBtn">Завершить сессию</button>
+</div>
+
+<div class="hint">Файлы идут по локальной сети напрямую и без шифрования — пользуйся только в доверенной сети. На компьютере нажми «Скачать», файл упадёт в загрузки браузера. На телефоне кнопка «Сохранить» кладёт файл в «Загрузки/PairFiles».</div>
+
+<script>
+var hasBridge = (typeof PairFilesAndroid !== "undefined");
+
+function fmt(n){
+  if(n >= 1073741824) return (n/1073741824).toFixed(2) + " ГБ";
+  if(n >= 1048576) return (n/1048576).toFixed(1) + " МБ";
+  if(n >= 1024) return (n/1024).toFixed(1) + " КБ";
+  return n + " Б";
+}
+function esc(s){
+  return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+}
+
+function render(list){
+  var el = document.getElementById("files");
+  if(!list.length){ el.textContent = "Файлов пока нет"; el.className = "empty"; return; }
+  var html = "";
+  for(var i = 0; i < list.length; i++){
+    var f = list[i];
+    var acts;
+    if(hasBridge){
+      acts = '<button class="btn btn-small" onclick="saveIncoming(\'' + f.id + '\')">Сохранить</button>'
+           + '<button class="btn-ghost btn-small" onclick="removeF(\'' + f.id + '\')">×</button>';
+    } else {
+      acts = '<a class="btn btn-small" href="/file/' + f.id + '" download="' + esc(f.name) + '">Скачать</a>'
+           + '<button class="btn-ghost btn-small" onclick="removeF(\'' + f.id + '\')">×</button>';
+    }
+    html += '<div class="row"><div class="fname">' + esc(f.name) + '</div>'
+          + '<div class="fsize">' + fmt(f.size) + '</div>' + acts + '</div>';
+  }
+  el.innerHTML = html;
+  el.className = "";
+}
+
+function refresh(){
+  fetch("/list", {cache: "no-store"}).then(function(r){ return r.json(); }).then(render).catch(function(){});
+}
+setInterval(refresh, 2000);
+refresh();
+
+// ---- отправка с этого устройства ----
+// в приложении — нативный выбор файлов через мост, в браузере — свой input
+var browserInput = document.createElement("input");
+browserInput.type = "file";
+browserInput.multiple = true;
+browserInput.style.display = "none";
+document.body.appendChild(browserInput);
+
+document.getElementById("pickBtn").onclick = function(){
+  if(hasBridge){
+    var r = PairFilesAndroid.pickFiles();
+    if(r === "ERR") alert("Сначала запусти локальную сессию на главном экране приложения");
+  } else {
+    browserInput.click();
+  }
+};
+
+browserInput.onchange = function(){
+  var files = browserInput.files;
+  if(!files || !files.length) return;
+  var idx = 0;
+  var label = document.getElementById("plabel"), bar = document.getElementById("bar");
+  label.style.display = "block"; bar.style.display = "block";
+  function next(){
+    if(idx >= files.length){
+      browserInput.value = "";
+      label.style.display = "none"; bar.style.display = "none";
+      refresh();
+      return;
+    }
+    var f = files[idx];
+    var xhr = new XMLHttpRequest();
+    xhr.open("POST", "/upload?name=" + encodeURIComponent(f.name), true);
+    xhr.upload.onprogress = function(e){
+      if(e.lengthComputable){
+        bar.firstElementChild.style.width = Math.round(100 * e.loaded / e.total) + "%";
+        label.textContent = f.name + " — " + Math.round(100 * e.loaded / e.total) + "%";
+      }
+    };
+    xhr.onload = function(){ idx++; next(); };
+    xhr.onerror = function(){ idx++; next(); };
+    xhr.send(f);
+  }
+  next();
+};
+
+// мост вызовет это после нативного выбора — список подтянется поллером, но ускорим
+window.pfPicked = function(){ refresh(); };
+
+function saveIncoming(id){
+  if(!hasBridge) return;
+  var r = PairFilesAndroid.saveIncoming(id);
+  if(r !== "ok") alert("Не удалось сохранить файл");
+}
+
+function removeF(id){
+  fetch("/remove?id=" + encodeURIComponent(id), {method: "POST"}).then(refresh);
+}
+
+document.getElementById("stopBtn").onclick = function(){
+  if(!hasBridge){
+    alert("Сессия запущена на телефоне — заверши её там");
+    return;
+  }
+  PairFilesAndroid.stopLocal();
+  location.href = "file:///android_asset/home.html";
+};
+</script>
+</body>
+</html>

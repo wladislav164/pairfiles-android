@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PairFiles · Вход</title>
+<style>
+:root{--bg:#0f1222;--panel:#1a1f35;--panel2:#222845;--line:#2e3557;--accent:#4f6ef7;--accent2:#9333ea;--muted:#9aa3c7;--text:#e8ecff}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;align-items:center;justify-content:center;padding:20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:24px;max-width:360px;width:100%;text-align:center}
+.brand{font-size:22px;font-weight:800;margin-bottom:6px}
+.brand span{color:var(--accent)}
+p{color:var(--muted);font-size:13px;line-height:1.5;margin-bottom:16px}
+input{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:12px;color:var(--text);font-size:26px;font-weight:800;letter-spacing:8px;text-align:center;padding:12px;outline:none}
+input:focus{border-color:var(--accent)}
+button{cursor:pointer;border:none;border-radius:12px;padding:13px 20px;font-size:15px;font-weight:700;color:#fff;background:linear-gradient(135deg,var(--accent),var(--accent2));width:100%;margin-top:12px}
+#err{color:#ff6b6b;font-size:13px;margin-top:10px;min-height:16px}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="brand">📄 Pair<span>Files</span></div>
+  <p>Введите код локальной сессии — он показан на устройстве, которое поделилось файлами</p>
+  <input id="code" maxlength="4" inputmode="numeric" pattern="[0-9]*" placeholder="0000" autocomplete="off">
+  <button onclick="go()">Войти</button>
+  <div id="err">__MSG__</div>
+</div>
+<script>
+function go(){
+  var v = document.getElementById("code").value.trim();
+  if(!/^\d{4}$/.test(v)){ document.getElementById("err").textContent = "Введите 4 цифры"; return; }
+  location.replace("/?k=" + v);
+}
+document.getElementById("code").addEventListener("keydown", function(e){
+  if(e.key === "Enter") go();
+});
+document.getElementById("code").focus();
+</script>
+</body>
+</html>

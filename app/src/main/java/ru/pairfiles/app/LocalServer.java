@@ -33,9 +33,8 @@ import java.util.UUID;
 
 /**
  * Локальный HTTP-сервер для передачи файлов внутри одной Wi-Fi-сети.
- * Никаких библиотек — чистые сокеты. Поднимается на первом свободном
- * порту из диапазона 8088..8299, доступ защищён 4-значным кодом
- * (?k=CODE и cookie pfk).
+ * Поднимается на первом свободном порту из диапазона 8088..8299,
+ * доступ защищён 4-значным кодом (?k=CODE и cookie pfk).
  *
  * Правки:
  *  - /file/<id> теперь требует авторизации (раньше был открыт всем в сети);
@@ -43,9 +42,7 @@ import java.util.UUID;
  *  - перебор кода ограничен паузой после 5 ошибок подряд;
  *  - имена поддерживают вложенность (передача папок) — сегменты чистятся,
  *    соединяются «/»;
- *  - уведомление при получении файла (если серверу выдано разрешение);
- *  - sendText/sendBytes принимают метод запроса (HEAD без тела, статусы
- *    с корректными текстами).
+ *  - уведомление при получении файла (если серверу выдано разрешение).
  */
 public class LocalServer {
 
@@ -180,7 +177,7 @@ public class LocalServer {
             while (ifaces != null && ifaces.hasMoreElements()) {
                 NetworkInterface ni = ifaces.nextElement();
                 if (!ni.isUp() || ni.isLoopback()) continue;
-                Enumeration<InetAddress> addrs = addrs = ni.getInetAddresses();
+                Enumeration<InetAddress> addrs = ni.getInetAddresses();
                 while (addrs.hasMoreElements()) {
                     InetAddress a = addrs.nextElement();
                     if (a.isLoopbackAddress()) continue;
@@ -268,5 +265,358 @@ public class LocalServer {
             BufferedInputStream in = new BufferedInputStream(sock.getInputStream());
             String header = readHeader(in);
             if (header == null || header.isEmpty()) return;
-            if (header.length() > 65536) { sendText(sock, 400, "text/plain", "Bad request", null, method); return; }
-            ...
+            if (header.length() > 65536) { sendText(sock, 400, "text/plain", "Bad request", null); return; }
+            String[] lines = header.split("\r\n");
+            String[] rl = lines[0].split(" ");
+            if (rl.length < 2) { sendText(sock, 400, "text/plain", "Bad request", null); return; }
+            String method = rl[0];
+            String target = rl[1];
+            String path = target;
+            String query = "";
+            int q = target.indexOf('?');
+            if (q >= 0) { path = target.substring(0, q); query = target.substring(q + 1); }
+            Map<String, String> params = parseQuery(query);
+            Map<String, String> headers = parseHeaders(lines);
+            String cookie = cookieValue(headers.get("cookie"));
+
+            if ("GET".equals(method) || "HEAD".equals(method)) {
+                if ("/".equals(path)) {
+                    String k = params.get("k");
+                    if (k != null && k.length() == 4 && k.equals(code)) {
+                        byte[] ui = readAsset("local-ui.html");
+                        sendBytes(sock, 200, "text/html; charset=utf-8", substitute(ui),
+                                "pfk=" + code + "; Path=/; Max-Age=86400", method);
+                        return;
+                    }
+                    if (code.equals(cookie)) {
+                        byte[] ui = readAsset("local-ui.html");
+                        sendBytes(sock, 200, "text/html; charset=utf-8", substitute(ui), null, method);
+                        return;
+                    }
+                    /* троттлинг: перебор 4-значного кода из общей Wi-Fi не должен
+                       быть быстрым — после 5 ошибок подряд держим паузу */
+                    synchronized (this) {
+                        long now = System.currentTimeMillis();
+                        if (now - lastFailAt > 60000) failCount = 0;
+                        failCount++; lastFailAt = now;
+                        if (failCount > 5) {
+                            try { Thread.sleep(2000); } catch (InterruptedException ignored) {}
+                        }
+                    }
+                    byte[] login = readAsset("local-login.html");
+                    String msg = (k != null) ? "Неверный код" : "";
+                    String html = new String(login, StandardCharsets.UTF_8).replace("__MSG__", msg);
+                    sendBytes(sock, 200, "text/html; charset=utf-8", html.getBytes(StandardCharsets.UTF_8), null, method);
+                    return;
+                }
+                boolean authed = code.equals(cookie);
+                if ("/list".equals(path)) {
+                    if (!authed) { sendText(sock, 401, "application/json", "{\"ok\":false,\"error\":\"unauthorized\"}", null, method); return; }
+                    sendText(sock, 200, "application/json; charset=utf-8", listJson(), null, method);
+                    return;
+                }
+                if ("/stop".equals(path)) {
+                    if (!authed) { sendText(sock, 401, "application/json", "{\"ok\":false,\"error\":\"unauthorized\"}", null, method); return; }
+                    sendText(sock, 200, "application/json", "{\"ok\":true}", null, method);
+                    running = false;
+                    try { socket.close(); } catch (Exception ignored) {}
+                    return;
+                }
+                if (path.startsWith("/file/")) {
+                    /* FIX: файл раньше отдавался без проверки кода — теперь
+                       доступен только авторизованным (cookie pfk) */
+                    if (!authed) { sendText(sock, 401, "application/json", "{\"ok\":false,\"error\":\"unauthorized\"}", null, method); return; }
+                    serveFile(sock, headers, path.substring("/file/".length()));
+                    return;
+                }
+                sendText(sock, 404, "text/plain", "Not found", null, method);
+                return;
+            }
+
+            if ("POST".equals(method)) {
+                if ("/upload".equals(path)) {
+                    if (!code.equals(cookie)) { sendText(sock, 401, "application/json", "{\"ok\":false,\"error\":\"unauthorized\"}", null, method); return; }
+                    handleUpload(sock, params, headers, in);
+                    return;
+                }
+                if ("/remove".equals(path)) {
+                    if (!code.equals(cookie)) { sendText(sock, 401, "application/json", "{\"ok\":false,\"error\":\"unauthorized\"}", null, method); return; }
+                    String id = params.get("id");
+                    Entry e;
+                    synchronized (entries) { e = entries.remove(id); }
+                    if (e != null && e.file != null) e.file.delete();
+                    sendText(sock, 200, "application/json", "{\"ok\":true}", null, method);
+                    return;
+                }
+                sendText(sock, 404, "text/plain", "Not found", null, method);
+                return;
+            }
+            sendText(sock, 400, "text/plain", "Bad method", null, method);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void handleUpload(Socket sock, Map<String, String> params,
+                              Map<String, String> headers, BufferedInputStream in) {
+        long len;
+        try { len = Long.parseLong(headers.get("content-length")); } catch (Exception e) { len = -1; }
+        if (len < 0 || len > 300L * 1024 * 1024) {
+            sendText(sock, 400, "application/json", "{\"ok\":false,\"error\":\"bad size\"}", null, "POST");
+            return;
+        }
+        String name = sanitize(params.get("name"));
+        String id = newId();
+        File f = new File(storeDir, id);
+        try {
+            OutputStream out = new FileOutputStream(f);
+            byte[] buf = new byte[65536];
+            long remaining = len;
+            int n;
+            while (remaining > 0 && (n = in.read(buf, 0, (int) Math.min(buf.length, remaining))) > 0) {
+                out.write(buf, 0, n);
+                remaining -= n;
+            }
+            out.close();
+            if (remaining > 0) {
+                f.delete();
+                sendText(sock, 400, "application/json", "{\"ok\":false,\"error\":\"incomplete\"}", null, "POST");
+                return;
+            }
+        } catch (Exception e) {
+            f.delete();
+            sendText(sock, 500, "application/json", "{\"ok\":false,\"error\":\"io\"}", null, "POST");
+            return;
+        }
+        Entry e = new Entry();
+        e.id = id;
+        e.name = name;
+        e.size = f.length();
+        e.file = f;
+        synchronized (entries) { entries.put(id, e); }
+        notifyIncoming(name); // приложение в фоне — уведомление в шторке
+        sendText(sock, 200, "application/json",
+                "{\"ok\":true,\"id\":\"" + id + "\",\"size\":" + f.length() + "}", null, "POST");
+    }
+
+    private void serveFile(Socket sock, Map<String, String> headers, String id) {
+        Entry e;
+        synchronized (entries) { e = entries.get(id); }
+        if (e == null) { sendText(sock, 404, "text/plain", "Not found", null, "GET"); return; }
+        long size = e.size;
+        if (size < 0 && e.file != null) size = e.file.length();
+        if (size < 0) {
+            try { size = querySize(e.uri); } catch (Exception ignored) {}
+        }
+        if (size < 0) { sendText(sock, 500, "text/plain", "Unknown size", null, "GET"); return; }
+
+        long start = 0, end = size - 1;
+        boolean partial = false;
+        String range = headers.get("range");
+        if (range != null && range.startsWith("bytes=") && size > 0) {
+            String[] p = range.substring(6).split("-");
+            try {
+                start = Long.parseLong(p[0].trim());
+                if (p.length > 1 && !p[1].trim().isEmpty()) end = Long.parseLong(p[1].trim());
+            } catch (NumberFormatException ignored) { start = 0; end = size - 1; }
+            if (start < 0) start = 0;
+            if (end >= size) end = size - 1;
+            if (start > end || start >= size) {
+                try {
+                    sock.getOutputStream().write(("HTTP/1.1 416 Range Not Satisfiable\r\n" +
+                            "Content-Range: bytes */" + size + "\r\nContent-Length: 0\r\n" +
+                            "Connection: close\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
+                } catch (Exception ignored) {}
+                return;
+            }
+            partial = true;
+        }
+
+        InputStream src;
+        try { src = openStream(id); }
+        catch (Exception ex) { sendText(sock, 500, "text/plain", "Cannot open", null, "GET"); return; }
+        try {
+            OutputStream os = sock.getOutputStream();
+            String enc = URLEncoder.encode(e.name, "UTF-8").replace("+", "%20");
+            StringBuilder h = new StringBuilder();
+            h.append("HTTP/1.1 ").append(partial ? "206 Partial Content" : "200 OK").append("\r\n");
+            h.append("Content-Type: ").append(mimeFor(e.name)).append("\r\n");
+            h.append("Content-Disposition: attachment; filename*=UTF-8''").append(enc).append("\r\n");
+            if (partial)
+                h.append("Content-Range: bytes ").append(start).append("-").append(end).append("/").append(size).append("\r\n");
+            h.append("Accept-Ranges: bytes\r\n");
+            h.append("Content-Length: ").append(end - start + 1).append("\r\n");
+            h.append("Connection: close\r\n\r\n");
+            os.write(h.toString().getBytes(StandardCharsets.ISO_8859_1));
+            long toSkip = start;
+            while (toSkip > 0) {
+                long s = src.skip(toSkip);
+                if (s <= 0) { if (src.read() == -1) break; toSkip--; }
+                else toSkip -= s;
+            }
+            byte[] buf = new byte[65536];
+            long remain = end - start + 1;
+            int n;
+            while (remain > 0 && (n = src.read(buf, 0, (int) Math.min(buf.length, remain))) > 0) {
+                os.write(buf, 0, n);
+                remain -= n;
+            }
+        } catch (Exception ignored) {
+        } finally {
+            try { src.close(); } catch (Exception ignored) {}
+        }
+    }
+
+    private long querySize(Uri uri) {
+        try {
+            android.database.Cursor c = ctx.getContentResolver().query(uri, null, null, null, null);
+            if (c != null) {
+                try {
+                    if (c.moveToFirst()) {
+                        int si = c.getColumnIndex(android.provider.OpenableColumns.SIZE);
+                        if (si >= 0 && !c.isNull(si)) return c.getLong(si);
+                    }
+                } finally { c.close(); }
+            }
+        } catch (Exception ignored) {}
+        return -1;
+    }
+
+    private String listJson() {
+        StringBuilder sb = new StringBuilder("[");
+        boolean first = true;
+        synchronized (entries) {
+            for (Entry e : entries.values()) {
+                if (!first) sb.append(",");
+                sb.append("{\"id\":\"").append(e.id)
+                        .append("\",\"name\":\"").append(jsonEscape(e.name))
+                        .append("\",\"size\":").append(e.size).append("}");
+                first = false;
+            }
+        }
+        return sb.append("]").toString();
+    }
+
+    private byte[] substitute(byte[] ui) {
+        StringBuilder ips = new StringBuilder();
+        for (String url : urls()) ips.append("<div>").append(url).append("</div>");
+        String s = new String(ui, StandardCharsets.UTF_8)
+                .replace("__CODE__", code)
+                .replace("__PORT__", String.valueOf(port))
+                .replace("__IPS__", ips.toString());
+        return s.getBytes(StandardCharsets.UTF_8);
+    }
+
+    private byte[] readAsset(String name) throws Exception {
+        InputStream in = ctx.getAssets().open(name);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[16384];
+        int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        in.close();
+        return out.toByteArray();
+    }
+
+    private void sendText(Socket sock, int status, String type, String body,
+                          String setCookie, String method) {
+        sendBytes(sock, status, type, body.getBytes(StandardCharsets.UTF_8), setCookie, method);
+    }
+
+
+    private void sendBytes(Socket sock, int status, String type, byte[] body, String setCookie, String method) {
+        try {
+            OutputStream os = sock.getOutputStream();
+            StringBuilder h = new StringBuilder();
+            h.append("HTTP/1.1 ").append(status).append(status == 200 ? " OK"
+                    : status == 401 ? " Unauthorized" : status == 404 ? " Not Found"
+                    : status == 400 ? " Bad Request" : status == 500 ? " Internal Server Error" : "").append("\r\n");
+            h.append("Content-Type: ").append(type).append("\r\n");
+            h.append("Content-Length: ").append(body.length).append("\r\n");
+            if (setCookie != null) h.append("Set-Cookie: ").append(setCookie).append("\r\n");
+            h.append("Connection: close\r\n\r\n");
+            os.write(h.toString().getBytes(StandardCharsets.ISO_8859_1));
+            if (!"HEAD".equals(method)) os.write(body);
+        } catch (Exception ignored) {}
+    }
+
+    private String readHeader(InputStream in) throws Exception {
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        byte[] win = new byte[4];
+        int c;
+        while ((c = in.read()) != -1) {
+            buf.write(c);
+            win[0] = win[1]; win[1] = win[2]; win[2] = win[3]; win[3] = (byte) c;
+            if (win[0] == '\r' && win[1] == '\n' && win[2] == '\r' && win[3] == '\n') break;
+            if (buf.size() > 65536) return null;
+        }
+        return new String(buf.toByteArray(), StandardCharsets.ISO_8859_1);
+    }
+
+    private static Map<String, String> parseQuery(String query) {
+        Map<String, String> map = new LinkedHashMap<>();
+        if (query == null || query.isEmpty()) return map;
+        for (String part : query.split("&")) {
+            if (part.isEmpty()) continue;
+            int eq = part.indexOf('=');
+            String key = eq < 0 ? part : part.substring(0, eq);
+            String val = eq < 0 ? "" : part.substring(eq + 1);
+            try {
+                key = URLDecoder.decode(key, "UTF-8");
+                val = URLDecoder.decode(val, "UTF-8");
+            } catch (Exception ignored) {}
+            map.put(key, val);
+        }
+        return map;
+    }
+
+    private static Map<String, String> parseHeaders(String[] lines) {
+        Map<String, String> map = new LinkedHashMap<>();
+        for (int i = 1; i < lines.length; i++) {
+            int c = lines[i].indexOf(':');
+            if (c <= 0) continue;
+            map.put(lines[i].substring(0, c).trim().toLowerCase(Locale.US),
+                    lines[i].substring(c + 1).trim());
+        }
+        return map;
+    }
+
+    private static String cookieValue(String cookieHeader) {
+        if (cookieHeader == null) return null;
+        for (String part : cookieHeader.split(";")) {
+            String p = part.trim();
+            if (p.startsWith("pfk=")) return p.substring(4);
+        }
+        return null;
+    }
+
+    private static String newId() {
+        return UUID.randomUUID().toString().replace("-", "");
+    }
+
+    /* имена поддерживают вложенность (передача папок): каждый сегмент
+       чистится отдельно, сегменты соединяются «/». Для физического
+       хранения это безопасно — файл лежит по id, имя только в метаданных */
+    private static String sanitize(String name) {
+        if (name == null || name.trim().isEmpty()) return "файл";
+        String[] parts = name.trim().split("/");
+        List<String> segs = new ArrayList<>();
+        for (String p : parts) {
+            String s = p.replaceAll("[\\\\:*?\"<>|\\x00-\\x1f]", "_").trim();
+            if (s.isEmpty() || s.equals(".") || s.equals("..")) continue;
+            if (s.length() > 200) s = s.substring(0, 200);
+            segs.add(s);
+        }
+        if (segs.isEmpty()) return "файл";
+        return String.join("/", segs);
+    }
+
+    private static String jsonEscape(String s) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '"' || c == '\\') sb.append('\\').append(c);
+            else if (c < 0x20) sb.append(String.format(Locale.US, "\\u%04x", (int) c));
+            else sb.append(c);
+        }
+        return sb.toString();
+    }
+}

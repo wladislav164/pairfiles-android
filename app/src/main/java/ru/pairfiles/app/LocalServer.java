@@ -42,7 +42,9 @@ import java.util.UUID;
  *  - перебор кода ограничен паузой после 5 ошибок подряд;
  *  - имена поддерживают вложенность (передача папок) — сегменты чистятся,
  *    соединяются «/»;
- *  - уведомление при получении файла (если серверу выдано разрешение).
+ *  - уведомление при получении файла (если серверу выдано разрешение);
+ *  - sendText/sendBytes принимают метод запроса: HEAD отвечает без тела,
+ *    статусы идут с корректными текстами.
  */
 public class LocalServer {
 
@@ -265,10 +267,10 @@ public class LocalServer {
             BufferedInputStream in = new BufferedInputStream(sock.getInputStream());
             String header = readHeader(in);
             if (header == null || header.isEmpty()) return;
-            if (header.length() > 65536) { sendText(sock, 400, "text/plain", "Bad request", null); return; }
+            if (header.length() > 65536) { sendText(sock, 400, "text/plain", "Bad request", null, "GET"); return; }
             String[] lines = header.split("\r\n");
             String[] rl = lines[0].split(" ");
-            if (rl.length < 2) { sendText(sock, 400, "text/plain", "Bad request", null); return; }
+            if (rl.length < 2) { sendText(sock, 400, "text/plain", "Bad request", null, "GET"); return; }
             String method = rl[0];
             String target = rl[1];
             String path = target;
@@ -521,8 +523,8 @@ public class LocalServer {
         sendBytes(sock, status, type, body.getBytes(StandardCharsets.UTF_8), setCookie, method);
     }
 
-
-    private void sendBytes(Socket sock, int status, String type, byte[] body, String setCookie, String method) {
+    private void sendBytes(Socket sock, int status, String type, byte[] body,
+                           String setCookie, String method) {
         try {
             OutputStream os = sock.getOutputStream();
             StringBuilder h = new StringBuilder();

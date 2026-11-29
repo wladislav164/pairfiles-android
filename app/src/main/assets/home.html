@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>PairFiles</title>
 <style>
+/* палитра и типографика — как на pairfiles.ru */
 :root{--bg:#0f1222;--panel:#1a1f35;--panel2:#222845;--line:#2e3557;--accent:#4f6ef7;--accent2:#9333ea;--ok:#34c98e;--muted:#9aa3c7;--text:#e8ecff}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html,body{min-height:100%}
-body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:30px;max-width:560px;margin:0 auto}
-/* app-bar: компактный, липкий, с отступом под вырез экрана */
+body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;max-width:560px;margin:0 auto;padding-bottom:30px}
 .appbar{position:sticky;top:0;z-index:10;display:flex;justify-content:space-between;align-items:center;
   padding:calc(12px + env(safe-area-inset-top)) 20px 12px;background:rgba(15,18,34,.92);backdrop-filter:blur(8px)}
 .brand{font-size:19px;font-weight:800;letter-spacing:-.4px}
@@ -17,43 +17,52 @@ body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,
 .badge{background:var(--panel2);border:1px solid var(--line);color:var(--muted);padding:5px 12px;border-radius:999px;font-size:12px;font-weight:600}
 .badge.on{color:var(--ok);border-color:var(--ok)}
 main{padding:8px 20px 0}
-
-/* герой: крупный заголовок, как на сайте, но без «статейной» подачи */
 h1{font-size:28px;font-weight:800;line-height:1.18;letter-spacing:-.5px;margin:10px 0 8px}
 h1 em{font-style:normal;background:linear-gradient(90deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
 .sub{color:var(--muted);font-size:14px;line-height:1.5;margin-bottom:22px}
-
+.sect{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin:26px 0 10px}
 .stack{display:flex;flex-direction:column;gap:12px}
-/* кнопки-карточки: главное действие занимает весь ряд, второстепенное — призрачное */
-.btn{cursor:pointer;user-select:none;border:none;border-radius:16px;padding:17px 20px;font-size:16px;font-weight:700;
+.btn{cursor:pointer;user-select:none;border:none;border-radius:14px;padding:16px 20px;font-size:16px;font-weight:700;
   color:#fff;background:linear-gradient(135deg,var(--accent),var(--accent2));width:100%;
   box-shadow:0 4px 18px rgba(79,110,247,.25);transition:transform .08s,opacity .08s}
 .btn:active{transform:scale(.98);opacity:.88}
+.btn:disabled{opacity:.4;box-shadow:none;cursor:default;transform:none}
 .ghost{background:var(--panel2);border:1px solid var(--line);color:var(--text);box-shadow:none}
 .ghost:active{background:var(--panel)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:14px}
+.ptitle{font-size:14px;font-weight:700;margin-bottom:10px}
+.pcode{font-size:24px;font-weight:800;letter-spacing:5px;color:var(--accent);margin-bottom:8px}
+.purls{font-size:12px;color:var(--muted);word-break:break-all;margin-bottom:12px;line-height:1.5}
+.btn-small{padding:11px 14px;font-size:14px;border-radius:10px}
+.panel .btn + .btn{margin-top:10px}
+.warn{color:#ffb84d;font-size:13px;line-height:1.5;margin-top:8px}
+.err{color:#ff6b6b;font-size:13px;margin-top:8px;min-height:16px}
+.hint{font-size:12px;color:var(--muted);margin-top:16px;line-height:1.5}
 
-/* секции — без рамок, заголовок-капслок как маркер группы */
-.sect{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin:26px 0 10px}
-.card{background:var(--panel);border-radius:20px;padding:18px}
-.card.hidden{display:none}
-.pcode{font-size:28px;font-weight:800;letter-spacing:5px;color:var(--accent);margin:4px 0 10px}
-.purls{font-size:12px;color:var(--muted);word-break:break-all;margin-bottom:14px;line-height:1.6}
-.btn-small{padding:12px 16px;font-size:14px;border-radius:12px}
-.card .btn + .btn{margin-top:10px}
-
+/* устройства одной сети: сетка квадратов */
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.dev{background:var(--panel2);border:1px solid var(--line);border-radius:16px;padding:18px 8px 14px;
+  text-align:center;cursor:pointer;user-select:none;transition:transform .08s}
+.dev:active{transform:scale(.95)}
+.dev .ico{font-size:28px;margin-bottom:8px}
+.dev .nm{font-size:12px;font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.empty-net{color:var(--muted);font-size:13px;line-height:1.6;background:var(--panel2);border:1px dashed var(--line);
+  border-radius:16px;padding:20px 16px;text-align:center}
+/* приглашения */
+.inv{display:flex;align-items:center;gap:12px;background:var(--panel2);border:1px solid var(--ok);
+  border-radius:16px;padding:12px 14px;margin-bottom:8px}
+.inv .inm{flex:1;min-width:0;font-size:14px;font-weight:600}
+.inv .inm small{display:block;color:var(--muted);font-size:11px;margin-top:2px}
 .coderow{display:flex;gap:10px}
-.coderow input{flex:1;min-width:0;background:var(--panel2);border:1px solid var(--line);border-radius:14px;color:var(--text);
-  font-size:24px;font-weight:800;letter-spacing:8px;text-align:center;padding:14px 8px;outline:none;transition:border-color .15s}
+.coderow input{flex:1;min-width:0;background:var(--panel2);border:1px solid var(--line);border-radius:12px;color:var(--text);
+  font-size:22px;font-weight:800;letter-spacing:8px;text-align:center;padding:13px 8px;outline:none}
 .coderow input:focus{border-color:var(--accent)}
-.coderow .btn{width:auto;flex-shrink:0;padding:14px 22px}
-.err{color:#ff6b6b;font-size:13px;margin-top:10px;min-height:16px}
-.hint{font-size:12px;color:var(--muted);margin-top:14px;line-height:1.5}
-
-.recent .chips{display:flex;flex-wrap:wrap;gap:8px}
-.chip{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:999px;padding:11px 18px;
-  font-size:15px;font-weight:700;cursor:pointer;user-select:none;transition:transform .08s}
-.chip:active{transform:scale(.95)}
+.coderow .btn{width:auto;flex-shrink:0;padding:13px 22px}
 .recent{display:none}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:999px;padding:10px 16px;
+  font-size:14px;font-weight:700;cursor:pointer;user-select:none;transition:transform .08s}
+.chip:active{transform:scale(.95)}
 </style>
 </head>
 <body>
@@ -66,31 +75,34 @@ h1 em{font-style:normal;background:linear-gradient(90deg,var(--accent),var(--acc
   <p class="sub">Без регистрации и облаков. Файлы идут напрямую между устройствами.</p>
 
   <div class="stack">
-    <button class="btn" onclick="goCreate()">Отправить файлы</button>
-    <button class="btn ghost" onclick="goLocal()">Локальное подключение</button>
+    <button class="btn" id="btnOnline" onclick="goCreate()">Онлайн режим</button>
+    <button class="btn ghost" id="btnLocal" onclick="goLocal()">Локальный режим</button>
   </div>
+  <div class="warn" id="localWarn" style="display:none">Локальный режим работает только в одной Wi-Fi-сети — подключитесь к Wi-Fi, чтобы передавать файлы напрямую.</div>
 
-  <div class="card hidden" id="localPanel" style="margin-top:22px">
-    <div class="sect" style="margin:0 0 8px">Локальная сессия активна</div>
-    <div class="pcode" id="lcode"></div>
-    <div class="purls" id="lurls"></div>
-    <button class="btn btn-small" onclick="openLocal()">Открыть локальную страницу</button>
-    <button class="btn ghost btn-small" onclick="stopLocal()">Завершить сессию</button>
-    <div class="hint">Открой один из адресов на втором устройстве в той же Wi-Fi-сети.</div>
-  </div>
+  <div class="sect">Устройства рядом</div>
+  <div id="netBox" class="empty-net">…</div>
+  <div id="invBox"></div>
 
   <div class="sect">Уже есть код?</div>
-  <div class="card">
+  <div class="panel" style="margin-top:0">
     <div class="coderow">
-      <input id="code" maxlength="4" inputmode="numeric" pattern="[0-9]*" placeholder="0000" autocomplete="off">
+      <input id="code" maxlength="5" inputmode="numeric" pattern="[0-9]*" placeholder="0000" autocomplete="off">
       <button class="btn" onclick="goJoin()">Войти</button>
     </div>
     <div class="err" id="err"></div>
   </div>
 
-  <div class="sect recent" id="recentBox">
-    <div class="chips" id="chips"></div>
+  <div class="panel" id="localPanel" style="display:none">
+    <div class="ptitle">Локальная сессия активна</div>
+    <div class="pcode" id="lcode"></div>
+    <div class="purls" id="lurls"></div>
+    <button class="btn btn-small" onclick="openLocal()">Открыть локальную страницу</button>
+    <button class="btn ghost btn-small" onclick="stopLocal()">Завершить сессию</button>
+    <div class="purls" style="margin-top:10px">Открой один из адресов на втором устройстве в той же Wi-Fi-сети.</div>
   </div>
+
+  <div class="sect recent" id="recentBox"><div class="chips" id="chips"></div></div>
 
   <div class="hint">Передача идёт напрямую между устройствами — файлы не хранятся на сервере.</div>
 </main>
@@ -98,54 +110,159 @@ h1 em{font-style:normal;background:linear-gradient(90deg,var(--accent),var(--acc
 <script>
 var SITE = "https://pairfiles.ru/index.html";
 var hasBridge = (typeof PairFilesAndroid !== "undefined");
+var net = "wifi", did = null, myLabel = "Устройство";
 
 function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
 
+function toast(msg){
+  var t = document.createElement("div");
+  t.textContent = msg;
+  t.style.cssText = "position:fixed;left:20px;right:20px;bottom:calc(20px + env(safe-area-inset-bottom));" +
+    "background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:13px 16px;" +
+    "font-size:14px;text-align:center;z-index:99;opacity:0;transition:opacity .2s";
+  document.body.appendChild(t);
+  requestAnimationFrame(function(){ t.style.opacity = "1"; });
+  setTimeout(function(){ t.style.opacity = "0"; setTimeout(function(){ t.remove(); }, 250); }, 2400);
+}
+
+function callApi(action, params){
+  var raw = PairFilesAndroid.apiPost(action, JSON.stringify(params || {}));
+  try { return JSON.parse(raw); } catch(e){ return {ok:false, error:"Нет ответа сервера"}; }
+}
+
+/* ---------- сеть и режимы ---------- */
+
 function badge(t){
-  var el=document.getElementById("net");
-  el.textContent = t==="wifi" ? "Wi-Fi" : (t==="cell" ? "Мобильный интернет" : "Нет сети");
-  el.className = "badge" + (t==="none" ? "" : " on");
-}
-function updNet(){ if(!hasBridge){ badge("wifi"); return; } badge(PairFilesAndroid.netType()); }
-updNet();
-document.addEventListener("visibilitychange", updNet);
-
-function goCreate(){ location.href = SITE + "?auto=create"; }
-
-function goJoin(){
-  var v = document.getElementById("code").value.trim();
-  if(!/^\d{4}$/.test(v)){ document.getElementById("err").textContent = "Введите 4 цифры"; return; }
-  remember(v);
-  location.href = SITE + "?code=" + v + "&auto=join";
+  var el = document.getElementById("net");
+  el.textContent = t === "wifi" ? "Wi-Fi" : (t === "cell" ? "Мобильный интернет" : "Нет сети");
+  el.className = "badge" + (t === "none" ? "" : " on");
 }
 
-var localUrl = null;
+function updNet(){
+  net = hasBridge ? PairFilesAndroid.netType() : "wifi";
+  badge(net);
+  var isWifi = net === "wifi";
+  var btnLocal = document.getElementById("btnLocal");
+  var warn = document.getElementById("localWarn");
+  if (hasBridge) {
+    /* на мобильном интернете локальный режим закрыт */
+    btnLocal.disabled = !isWifi;
+    warn.style.display = isWifi ? "none" : "block";
+  } else {
+    btnLocal.disabled = true;
+    warn.style.display = "block";
+    warn.textContent = "Локальный режим доступен только в приложении.";
+  }
+  if (isWifi && hasBridge) { pollNearby(); } else { showNetMessage(isWifi); }
+}
+
+function showNetMessage(isWifi){
+  var box = document.getElementById("netBox");
+  document.getElementById("invBox").innerHTML = "";
+  box.className = "empty-net";
+  box.textContent = isWifi
+    ? "Устройства не найдены. Открой приложение или сайт pairfiles.ru на втором устройстве — оно появится здесь."
+    : "Подключитесь к Wi-Fi, чтобы видеть устройства рядом.";
+}
+
+/* ---------- устройства в одной сети ---------- */
+
+function pollNearby(){
+  if (!did) { did = PairFilesAndroid.deviceId(); myLabel = PairFilesAndroid.label(); }
+  var d = callApi("announce", {did: did, label: myLabel, type: "phone"});
+  if (!d.ok) return;
+  renderNet(d.devices || [], d.invites || []);
+}
+
+function renderNet(devices, invites){
+  var box = document.getElementById("netBox");
+  var invBox = document.getElementById("invBox");
+
+  var ih = "";
+  for (var i = 0; i < invites.length; i++) {
+    ih += '<div class="inv"><div class="inm">Приглашение от «' + esc(invites[i].label) + '"<' +
+          '/small>сессия ' + esc(invites[i].code) + '</small></div>' +
+          '<button class="btn btn-small" onclick="joinInvite(\'' + invites[i].code + '\')">Войти</button></div>';
+  }
+  invBox.innerHTML = ih;
+
+  if (!devices.length) {
+    box.className = "empty-net";
+    box.textContent = "Устройства не найдены. Открой приложение или сайт pairfiles.ru на втором устройстве — оно появится здесь.";
+    return;
+  }
+  var h = '<div class="grid">';
+  for (var j = 0; j < devices.length; j++) {
+    var d = devices[j];
+    var ico = d.type === "phone" ? "📱" : "💻";
+    h += '<div class="dev" onclick="inviteDev(\'' + d.did + '\')">' +
+         '<div class="ico">' + ico + '</div><div class="nm">' + esc(d.label) + '</div></div>';
+  }
+  h += "</div>";
+  box.className = "";
+  box.innerHTML = h;
+}
+
+function inviteDev(target){
+  var d = callApi("invite", {did: did, target: target, label: myLabel, type: "phone"});
+  if (d.ok) location.href = SITE + "?code=" + d.code + "&token=" + d.token;
+  else toast(d.error || "Не удалось пригласить устройство");
+}
+
+function joinInvite(code){
+  var d = callApi("join", {code: code, device: myLabel});
+  if (d.ok) location.href = SITE + "?code=" + d.code + "&token=" + d.token;
+  else toast(d.error || "Не удалось подключиться");
+}
+
+/* ---------- онлайн / локальный ---------- */
+
+function goCreate(){
+  if (!hasBridge) { location.href = SITE + "?auto=create"; return; }
+  if (!did) { did = PairFilesAndroid.deviceId(); myLabel = PairFilesAndroid.label(); }
+  var d = callApi("create", {device: myLabel});
+  if (d.ok) location.href = SITE + "?code=" + d.code + "&token=" + d.token;
+  else toast(d.error || "Не удалось создать сессию");
+}
+
 function goLocal(){
-  if(!hasBridge){ document.getElementById("err").textContent = "Локальный режим доступен только в приложении"; return; }
+  if (document.getElementById("btnLocal").disabled) return;
   document.getElementById("err").textContent = "";
   var r = PairFilesAndroid.startLocal();
-  if(r === "PERM"){ document.getElementById("err").textContent = "Разреши доступ к файлам и нажми ещё раз"; return; }
-  if(r === "ERR" || !r){ document.getElementById("err").textContent = "Не удалось запустить сервер"; return; }
-  localUrl = r;
+  if (r === "ERR" || !r){ document.getElementById("err").textContent = "Не удалось запустить сервер"; return; }
   var m = r.match(/[?&]k=(\d{4})/);
   document.getElementById("lcode").textContent = m ? ("код " + m[1]) : "";
   try {
     var arr = JSON.parse(PairFilesAndroid.localUrl());
     var html = "";
-    for(var i=0;i<arr.length;i++) html += "<div>" + esc(arr[i]) + "</div>";
+    for (var i = 0; i < arr.length; i++) html += "<div>" + esc(arr[i]) + "</div>";
     document.getElementById("lurls").innerHTML = html;
-  } catch(e){ document.getElementById("lurls").textContent = localUrl; }
-  document.getElementById("localPanel").classList.remove("hidden");
+  } catch(e){ document.getElementById("lurls").textContent = r; }
+  document.getElementById("localPanel").style.display = "block";
 }
-function openLocal(){ if(localUrl) location.href = localUrl; }
-function stopLocal(){ if(hasBridge) PairFilesAndroid.stopLocal(); localUrl = null; document.getElementById("localPanel").classList.add("hidden"); }
+
+function openLocal(){ location.href = document.getElementById("lurls").textContent.split("\n")[0] || null; }
+
+function stopLocal(){
+  if (hasBridge) PairFilesAndroid.stopLocal();
+  document.getElementById("localPanel").style.display = "none";
+}
+
+/* ---------- вход по коду ---------- */
+
+function goJoin(){
+  var v = document.getElementById("code").value.trim();
+  if (!/^\d{4,5}$/.test(v)){ document.getElementById("err").textContent = "Введите 4 или 5 цифр"; return; }
+  remember(v);
+  location.href = SITE + "?code=" + v + "&auto=join";
+}
 
 function remember(code){
   try {
     var list = JSON.parse(localStorage.getItem("pf-recent") || "[]");
     list = list.filter(function(c){ return c !== code; });
     list.unshift(code);
-    if(list.length > 5) list = list.slice(0, 5);
+    if (list.length > 5) list = list.slice(0, 5);
     localStorage.setItem("pf-recent", JSON.stringify(list));
     renderRecent();
   } catch(e){}
@@ -154,17 +271,24 @@ function renderRecent(){
   var list;
   try { list = JSON.parse(localStorage.getItem("pf-recent") || "[]"); } catch(e){ list = []; }
   var box = document.getElementById("recentBox"), chips = document.getElementById("chips");
-  if(!list.length){ box.style.display = "none"; return; }
+  if (!list.length){ box.style.display = "none"; return; }
   var html = "";
-  for(var i=0;i<list.length;i++) html += '<div class="chip" data-c="' + esc(list[i]) + '">' + esc(list[i]) + '</div>';
+  for (var i = 0; i < list.length; i++) html += '<div class="chip" data-c="' + esc(list[i]) + '">' + esc(list[i]) + '</div>';
   chips.innerHTML = html;
   box.style.display = "block";
 }
 document.getElementById("chips").addEventListener("click", function(e){
   var c = e.target.getAttribute && e.target.getAttribute("data-c");
-  if(c){ document.getElementById("code").value = c; goJoin(); }
+  if (c){ document.getElementById("code").value = c; goJoin(); }
 });
 renderRecent();
+
+updNet();
+setInterval(updNet, 3000);          /* смена Wi-Fi/мобильного на лету */
+if (hasBridge) setInterval(pollNearby, 6000);
+document.addEventListener("visibilitychange", function(){
+  if (document.visibilityState === "visible") updNet();
+});
 </script>
 </body>
 </html>

@@ -21,32 +21,26 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Enumeration;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
 
 /**
  * Локальный HTTP-сервер для передачи файлов внутри одной Wi-Fi-сети.
  * Никаких библиотек — чистые сокеты. Поднимается на первом свободном
  * порту из диапазона 8088..8299, доступ защищён 4-значным кодом
- * (?k=CODE и cookie pfk). Поддерживает файлы и папки (пути внутри имени),
- * ZIP-выгрузку всего списка и прогресс сохранения на телефоне.
+ * (?k=CODE и cookie pfk).
  */
 public class LocalServer {
 
     private static class Entry {
         String id;
-        String name;   // относительный путь (для папок — с «/»)
+        String name;
         long size;
-        Uri uri;       // файл, выбранный через SAF на этом устройстве
-        File file;     // файл, загруженный с другого устройства
-        String origin; // "phone" — добавлен на этом телефоне, "remote" — загружен вторым устройством
-        boolean downloaded; // вторая сторона уже забрала файл
+        Uri uri;   // файл, выбранный через SAF на этом устройстве
+        File file; // файл, загруженный с другого устройства
     }
 
     private final Context ctx;
@@ -56,8 +50,6 @@ public class LocalServer {
     private final File storeDir;
     private volatile boolean running;
     private final Map<String, Entry> entries = new LinkedHashMap<>();
-    // прогресс сохранения: id -> [done, total, state], state: 0=идёт 1=готово 2=ошибка
-    private final Map<String, long[]> saveProgress = new HashMap<>();
 
     private LocalServer(Context ctx, ServerSocket socket, String code) {
         this.ctx = ctx;
@@ -93,14 +85,6 @@ public class LocalServer {
         return running;
     }
 
-    public String getCode() {
-        return code;
-    }
-
-    public int getPort() {
-        return port;
-    }
-
     public void stop() {
         running = false;
         try {
@@ -116,39 +100,22 @@ public class LocalServer {
             }
             entries.clear();
         }
-        synchronized (saveProgress) {
-            saveProgress.clear();
-        }
     }
 
-    public void addPicked(Uri uri, String path, long size) {
+    public void addPicked(Uri uri, String name, long size) {
         Entry e = new Entry();
         e.id = newId();
-        e.name = sanitizePath(path);
+        e.name = sanitize(name);
         e.size = size;
         e.uri = uri;
-        e.origin = "phone";
         synchronized (entries) {
             entries.put(e.id, e);
-        }
-    }
-
-    /** отметить файл как полученный второй стороной (вызывается из MainActivity после сохранения) */
-    public void markDownloaded(String id) {
-        synchronized (entries) {
-            Entry e = entries.get(id);
-            if (e != null) e.downloaded = true;
         }
     }
 
     public String primaryUrl() {
         List<String> urls = urls();
         return urls.isEmpty() ? null : urls.get(0);
-    }
-
-    /** адрес для открытия внутри самого приложения (loopback) */
-    public String localUiUrl() {
-        return "http://127.0.0.1:" + port + "/?k=" + code;
     }
 
     /** JSON-массив всех адресов вида http://ip:port/?k=CODE */
@@ -194,23 +161,14 @@ public class LocalServer {
             }
         } catch (Exception ignored) {
         }
-        if (!wifi.isEmpty()) return wifi;
-        return other;
+        wifi.addAll(other);
+        return wifi;
     }
 
     public String entryName(String id) {
         synchronized (entries) {
             Entry e = entries.get(id);
             return e == null ? null : e.name;
-        }
-    }
-
-    public long entrySize(String id) {
-        synchronized (entries) {
-            Entry e = entries.get(id);
-            if (e == null) return -1;
-            if (e.size >= 0) return e.size;
-            return e.file != null ? e.file.length() : -1;
         }
     }
 
@@ -222,32 +180,6 @@ public class LocalServer {
         if (e == null) throw new FileNotFoundException("no such entry");
         if (e.file != null) return new FileInputStream(e.file);
         return ctx.getContentResolver().openInputStream(e.uri);
-    }
-
-    // прогресс сохранения на телефоне (вызывается из MainActivity)
-
-    public void markSave(String id, long done, long total) {
-        synchronized (saveProgress) {
-            if (done == -1) {
-                saveProgress.put(id, new long[]{0, 0, 1}); // готово
-            } else if (done == -2) {
-                saveProgress.put(id, new long[]{0, 0, 2}); // ошибка
-            } else {
-                saveProgress.put(id, new long[]{done, total, 0});
-            }
-        }
-    }
-
-    /** "none" | "done" | "err" | процент числом */
-    public String saveStatus(String id) {
-        synchronized (saveProgress) {
-            long[] p = saveProgress.get(id);
-            if (p == null) return "none";
-            if (p[2] == 1) return "done";
-            if (p[2] == 2) return "err";
-            if (p[1] <= 0) return "50";
-            return String.valueOf((int) Math.min(99, p[0] * 100 / p[1]));
-        }
     }
 
     // ---------------- HTTP ----------------
@@ -324,10 +256,8 @@ public class LocalServer {
                     sendBytes(sock, 200, "text/html; charset=utf-8", html.getBytes(StandardCharsets.UTF_8), null);
                     return;
                 }
-                boolean authed = code.equals(cookie) || code.equals(params.get("k"));
-                if ("/list".equals(path) || "/zip".equals(path) || "/stop".equals(path)
-                        || path.startsWith("/file/")) {
-                    if (!authed) {
+                if ("/list".equals(path) || "/stop".equals(path)) {
+                    if (!code.equals(cookie)) {
                         sendText(sock, 401, "application/json",
                                 "{\"ok\":false,\"error\":\"unauthorized\"}", null);
                         return;
@@ -335,10 +265,6 @@ public class LocalServer {
                 }
                 if ("/list".equals(path)) {
                     sendText(sock, 200, "application/json; charset=utf-8", listJson(), null);
-                    return;
-                }
-                if ("/zip".equals(path)) {
-                    serveZip(sock);
                     return;
                 }
                 if ("/stop".equals(path)) {
@@ -359,16 +285,21 @@ public class LocalServer {
             }
 
             if ("POST".equals(method)) {
-                if (!code.equals(cookie) && !code.equals(params.get("k"))) {
-                    sendText(sock, 401, "application/json",
-                            "{\"ok\":false,\"error\":\"unauthorized\"}", null);
-                    return;
-                }
                 if ("/upload".equals(path)) {
+                    if (!code.equals(cookie)) {
+                        sendText(sock, 401, "application/json",
+                                "{\"ok\":false,\"error\":\"unauthorized\"}", null);
+                        return;
+                    }
                     handleUpload(sock, params, headers, in);
                     return;
                 }
                 if ("/remove".equals(path)) {
+                    if (!code.equals(cookie)) {
+                        sendText(sock, 401, "application/json",
+                                "{\"ok\":false,\"error\":\"unauthorized\"}", null);
+                        return;
+                    }
                     String id = params.get("id");
                     Entry e;
                     synchronized (entries) {
@@ -377,25 +308,6 @@ public class LocalServer {
                     if (e != null && e.file != null) {
                         //noinspection ResultOfMethodCallIgnored
                         e.file.delete();
-                    }
-                    synchronized (saveProgress) {
-                        saveProgress.remove(id);
-                    }
-                    sendText(sock, 200, "application/json", "{\"ok\":true}", null);
-                    return;
-                }
-                if ("/clear".equals(path)) {
-                    synchronized (entries) {
-                        for (Entry e : entries.values()) {
-                            if (e.file != null) {
-                                //noinspection ResultOfMethodCallIgnored
-                                e.file.delete();
-                            }
-                        }
-                        entries.clear();
-                    }
-                    synchronized (saveProgress) {
-                        saveProgress.clear();
                     }
                     sendText(sock, 200, "application/json", "{\"ok\":true}", null);
                     return;
@@ -416,11 +328,11 @@ public class LocalServer {
         } catch (Exception e) {
             len = -1;
         }
-        if (len < 0 || len > 2_000_000_000L) {
+        if (len < 0 || len > 300L * 1024 * 1024) {
             sendText(sock, 400, "application/json", "{\"ok\":false,\"error\":\"bad size\"}", null);
             return;
         }
-        String name = sanitizePath(params.get("name"));
+        String name = sanitize(params.get("name"));
         String id = newId();
         File f = new File(storeDir, id);
         try {
@@ -451,7 +363,6 @@ public class LocalServer {
         e.name = name;
         e.size = f.length();
         e.file = f;
-        e.origin = "remote";
         synchronized (entries) {
             entries.put(id, e);
         }
@@ -480,8 +391,7 @@ public class LocalServer {
             StringBuilder h = new StringBuilder();
             h.append("HTTP/1.1 200 OK\r\n");
             h.append("Content-Type: application/octet-stream\r\n");
-            // в имени файла не может быть «/» — отдаём только базовое имя
-            String enc = URLEncoder.encode(baseName(e.name), "UTF-8").replace("+", "%20");
+            String enc = URLEncoder.encode(e.name, "UTF-8").replace("+", "%20");
             h.append("Content-Disposition: attachment; filename*=UTF-8''").append(enc).append("\r\n");
             long size = e.size;
             if (size < 0 && e.file != null) size = e.file.length();
@@ -493,73 +403,12 @@ public class LocalServer {
             while ((n = src.read(buf)) > 0) {
                 os.write(buf, 0, n);
             }
-            // файл доехал целиком — помечаем как скачанный (для карточки «✓ скачан»)
-            synchronized (entries) {
-                e.downloaded = true;
-            }
         } catch (Exception ignored) {
         } finally {
             try {
                 src.close();
             } catch (Exception ignored) {
             }
-        }
-    }
-
-    /** ZIP со всеми файлами сессии — для кнопки «Скачать всё» на ПК */
-    private void serveZip(Socket sock) {
-        // ZIP — только файлы, которых у запрашивающего нет: на ПК это файлы, добавленные на телефоне
-        List<Entry> snapshot;
-        synchronized (entries) {
-            snapshot = new ArrayList<>();
-            for (Entry e : entries.values()) {
-                if ("phone".equals(e.origin)) snapshot.add(e);
-            }
-        }
-        if (snapshot.isEmpty()) {
-            sendText(sock, 200, "application/json", "{\"ok\":true,\"empty\":true}", null);
-            return;
-        }
-        try {
-            OutputStream os = sock.getOutputStream();
-            StringBuilder h = new StringBuilder();
-            h.append("HTTP/1.1 200 OK\r\n");
-            h.append("Content-Type: application/zip\r\n");
-            h.append("Content-Disposition: attachment; filename=\"pairfiles.zip\"\r\n");
-            h.append("Connection: close\r\n\r\n");
-            os.write(h.toString().getBytes(StandardCharsets.ISO_8859_1));
-            ZipOutputStream zip = new ZipOutputStream(os);
-            java.util.Set<String> used = new java.util.HashSet<>();
-            for (Entry e : snapshot) {
-                String entryName = baseName(e.name);
-                int k = 1;
-                while (!used.add(entryName)) {
-                    int dot = entryName.lastIndexOf('.');
-                    entryName = (dot > 0 ? entryName.substring(0, dot) : entryName)
-                            + " (" + (k++) + ")" + (dot > 0 ? entryName.substring(dot) : "");
-                }
-                InputStream src;
-                try {
-                    src = openStream(e.id);
-                } catch (Exception ex) {
-                    continue;
-                }
-                zip.putNextEntry(new ZipEntry(entryName));
-                byte[] buf = new byte[65536];
-                int n;
-                while ((n = src.read(buf)) > 0) {
-                    zip.write(buf, 0, n);
-                }
-                zip.closeEntry();
-                src.close();
-            }
-            zip.finish();
-            zip.flush();
-            // ZIP доехал целиком — всё, что в него попало, считаем скачанным
-            synchronized (entries) {
-                for (Entry e : snapshot) e.downloaded = true;
-            }
-        } catch (Exception ignored) {
         }
     }
 
@@ -571,10 +420,7 @@ public class LocalServer {
                 if (!first) sb.append(",");
                 sb.append("{\"id\":\"").append(e.id)
                         .append("\",\"name\":\"").append(jsonEscape(e.name))
-                        .append("\",\"base\":\"").append(jsonEscape(baseName(e.name)))
-                        .append("\",\"size\":").append(e.size)
-                        .append(",\"origin\":\"").append(e.origin == null ? "phone" : e.origin)
-                        .append("\",\"downloaded\":")
+                        .append("\",\"size\":").append(e.size).append("}");
                 first = false;
             }
         }
@@ -611,7 +457,7 @@ public class LocalServer {
         try {
             OutputStream os = sock.getOutputStream();
             StringBuilder h = new StringBuilder();
-            h.append("HTTP/1.1 ").append(status).append(' ').append(statusText(status)).append("\r\n");
+            h.append("HTTP/1.1 ").append(status).append(" OK\r\n");
             h.append("Content-Type: ").append(type).append("\r\n");
             h.append("Content-Length: ").append(body.length).append("\r\n");
             if (setCookie != null) h.append("Set-Cookie: ").append(setCookie).append("\r\n");
@@ -619,17 +465,6 @@ public class LocalServer {
             os.write(h.toString().getBytes(StandardCharsets.ISO_8859_1));
             os.write(body);
         } catch (Exception ignored) {
-        }
-    }
-
-    private static String statusText(int s) {
-        switch (s) {
-            case 200: return "OK";
-            case 400: return "Bad Request";
-            case 401: return "Unauthorized";
-            case 404: return "Not Found";
-            case 500: return "Internal Server Error";
-            default: return "OK";
         }
     }
 
@@ -691,26 +526,12 @@ public class LocalServer {
         return UUID.randomUUID().toString().replace("-", "");
     }
 
-    /** путь может содержать «/» (папки), но не выходить за корень */
-    private static String sanitizePath(String path) {
-        if (path == null || path.trim().isEmpty()) return "file";
-        String n = path.trim().replace('\\', '/');
-        StringBuilder sb = new StringBuilder();
-        for (String seg : n.split("/")) {
-            if (seg.isEmpty() || seg.equals(".") || seg.equals("..")) continue;
-            String clean = seg.replaceAll("[\\\\:*?\"<>|\\x00-\\x1f]", "_");
-            if (clean.length() > 120) clean = clean.substring(0, 120);
-            if (sb.length() > 0) sb.append('/');
-            sb.append(clean);
-        }
-        if (sb.length() == 0) return "file";
-        if (sb.length() > 240) sb.setLength(240);
-        return sb.toString();
-    }
-
-    private static String baseName(String path) {
-        int i = path.lastIndexOf('/');
-        return (i >= 0) ? path.substring(i + 1) : path;
+    private static String sanitize(String name) {
+        if (name == null || name.trim().isEmpty()) return "file";
+        String n = name.trim();
+        n = n.replaceAll("[\\\\/:*?\"<>|\\x00-\\x1f]", "_");
+        if (n.length() > 200) n = n.substring(n.length() - 200);
+        return n;
     }
 
     private static String jsonEscape(String s) {

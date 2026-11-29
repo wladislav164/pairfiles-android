@@ -8,8 +8,7 @@
 :root{--bg:#0f1222;--panel:#1a1f35;--panel2:#222845;--line:#2e3557;--accent:#4f6ef7;--accent2:#9333ea;--ok:#34c98e;--muted:#9aa3c7;--text:#e8ecff}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-  padding-bottom:30px;max-width:760px;margin:0 auto}
-/* липкий app-bar с кодом сессии */
+  max-width:760px;margin:0 auto;padding-bottom:30px}
 .appbar{position:sticky;top:0;z-index:10;display:flex;justify-content:space-between;align-items:center;
   padding:calc(12px + env(safe-area-inset-top)) 20px 12px;background:rgba(15,18,34,.92);backdrop-filter:blur(8px)}
 .brand{font-size:17px;font-weight:800}
@@ -17,34 +16,46 @@ body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,
 .badge{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;padding:5px 14px;
   border-radius:999px;font-size:12px;font-weight:700;letter-spacing:1px}
 main{padding:0 20px}
-.card{background:var(--panel);border-radius:20px;padding:18px;margin-bottom:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
 .sect{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:10px}
 .urls{word-break:break-all;font-size:13px;color:var(--muted);line-height:1.6}
 .hint{font-size:12px;color:var(--muted);margin-top:10px;line-height:1.5}
-
-/* первичная кнопка — крупная, с тенью бренда; призрачная — вторичная */
-button,.btn{cursor:pointer;user-select:none;border:none;border-radius:14px;padding:14px 18px;font-size:15px;font-weight:700;
+button,.btn{cursor:pointer;user-select:none;border:none;border-radius:12px;padding:13px 16px;font-size:14px;font-weight:700;
   color:#fff;background:linear-gradient(135deg,var(--accent),var(--accent2));text-decoration:none;display:inline-block;
   box-shadow:0 4px 18px rgba(79,110,247,.22);transition:transform .08s,opacity .08s}
 button:active,.btn:active{transform:scale(.98);opacity:.88}
 .btn-ghost{background:var(--panel2);border:1px solid var(--line);color:var(--muted);box-shadow:none}
 .btn-ghost:active{background:var(--panel)}
-.btn-small{padding:9px 14px;font-size:13px;border-radius:10px}
-.btn-wide{width:100%;padding:17px 18px;font-size:16px}
-
-/* прогресс */
+.btn-small{padding:8px 12px;font-size:12px;border-radius:9px}
+.btn-wide{width:100%;padding:16px 18px;font-size:16px}
+.btn-row{display:flex;gap:10px;margin-top:10px}
+.btn-row .btn,.btn-row button{flex:1}
 #bar{height:6px;background:var(--panel2);border-radius:3px;overflow:hidden;margin-top:12px;display:none}
 #bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));width:0%;transition:width .15s}
 #plabel{font-size:12px;color:var(--muted);margin-top:8px;display:none}
 
-/* список файлов — плотные строки с разделителями, как в файловом менеджере */
-.row{display:flex;gap:12px;align-items:center;padding:13px 0;border-bottom:1px solid var(--line)}
+/* строки файлов: превью-миниатюра, имя с путём, действия справа */
+.row{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
 .row:last-child{border-bottom:none}
-.fmain{flex:1;min-width:0}
+.thumb{width:44px;height:44px;border-radius:10px;background:var(--panel2);border:1px solid var(--line);
+  display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;overflow:hidden;cursor:pointer}
+.thumb img{width:100%;height:100%;object-fit:cover}
+.fmain{flex:1;min-width:0;cursor:pointer}
 .fname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:600}
 .fsize{color:var(--muted);font-size:12px;margin-top:2px}
-.facts{display:flex;gap:8px;flex-shrink:0}
+.facts{display:flex;gap:8px;flex-shrink:0;align-items:center}
 .empty{color:var(--muted);font-size:14px;padding:6px 0}
+
+/* полноэкранный предпросмотр */
+#viewer{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:100;display:none;
+  align-items:center;justify-content:center;padding:20px}
+#viewer.show{display:flex}
+#viewer img{max-width:100%;max-height:100%;object-fit:contain;border-radius:8px}
+#viewer .close{position:absolute;top:calc(12px + env(safe-area-inset-top));right:16px;
+  background:var(--panel2);border:1px solid var(--line);color:var(--text);
+  border-radius:999px;width:40px;height:40px;font-size:18px;line-height:1}
+#viewer .cap{position:absolute;bottom:calc(16px + env(safe-area-inset-bottom));left:20px;right:20px;
+  text-align:center;color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -54,13 +65,20 @@ button:active,.btn:active{transform:scale(.98);opacity:.88}
 </header>
 <main>
   <div class="card">
-    <button class="btn-wide" id="pickBtn">Выбрать файлы для отправки</button>
+    <button class="btn-wide" id="pickBtn">Выбрать файлы</button>
+    <button class="btn-ghost btn-wide" id="pickFolderBtn" style="margin-top:10px">Выбрать папку</button>
     <div id="plabel">Загрузка…</div>
     <div id="bar"><i></i></div>
   </div>
 
   <div class="card">
-    <div class="sect">Файлы</div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+      <div class="sect" style="margin:0">Файлы</div>
+      <div id="bulkBtns" style="display:none;gap:8px">
+        <button class="btn btn-small" id="saveAllBtn">Скачать все</button>
+        <button class="btn-ghost btn-small" id="delAllBtn">Удалить все</button>
+      </div>
+    </div>
     <div id="files" class="empty">Загрузка списка…</div>
   </div>
 
@@ -75,40 +93,74 @@ button:active,.btn:active{transform:scale(.98);opacity:.88}
   <div class="hint" style="padding:0 4px">Файлы идут по локальной сети напрямую и без шифрования — пользуйся только в доверенной сети. На компьютере «Скачать» кладёт файл в загрузки браузера, на телефоне «Сохранить» — в «Загрузки/PairFiles».</div>
 </main>
 
+<div id="viewer">
+  <button class="close" onclick="closeViewer()">✕</button>
+  <img id="viewerImg" alt="">
+  <div class="cap" id="viewerCap"></div>
+</div>
+
 <script>
 var hasBridge = (typeof PairFilesAndroid !== "undefined");
+var currentList = [];
+var IMG_EXT = ["jpg","jpeg","png","gif","webp","bmp","svg"];
 
 function fmt(n){
-  if(n >= 1073741824) return (n/1073741824).toFixed(2) + " ГБ";
-  if(n >= 1048576) return (n/1048576).toFixed(1) + " МБ";
-  if(n >= 1024) return (n/1024).toFixed(1) + " КБ";
+  if (n < 0) return "—";
+  if (n >= 1073741824) return (n/1073741824).toFixed(2) + " ГБ";
+  if (n >= 1048576) return (n/1048576).toFixed(1) + " МБ";
+  if (n >= 1024) return (n/1024).toFixed(1) + " КБ";
   return n + " Б";
 }
 function esc(s){
   return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
 }
+function extOf(name){
+  var p = String(name).split(".");
+  return p.length > 1 ? p.pop().toLowerCase() : "";
+}
+function isImage(name){ return IMG_EXT.indexOf(extOf(name)) >= 0; }
 
 function render(list){
+  currentList = list;
   var el = document.getElementById("files");
-  if(!list.length){ el.textContent = "Файлов пока нет"; el.className = "empty"; return; }
+  document.getElementById("bulkBtns").style.display = list.length > 1 ? "flex" : "none";
+  if (!list.length){ el.textContent = "Файлов пока нет"; el.className = "empty"; return; }
   var html = "";
-  for(var i = 0; i < list.length; i++){
+  for (var i = 0; i < list.length; i++){
     var f = list[i];
+    var thumb = isImage(f.name)
+      ? '<div class="thumb" onclick="openViewer(' + i + ')"><img src="/file/' + f.id + '" alt=""></div>'
+      : '<div class="thumb" onclick="openViewer(' + i + ')">📄</div>';
     var acts;
-    if(hasBridge){
-      acts = '<button class="btn btn-small" onclick="saveIncoming(\'' + f.id + '\')">Сохранить</button>'
-           + '<button class="btn-ghost btn-small" onclick="removeF(\'' + f.id + '\')">×</button>';
+    if (hasBridge){
+      acts = '<button class="btn btn-small" id="save-' + f.id + '" onclick="saveIncoming(\'' + f.id + '\')">Сохранить</button>' +
+             '<button class="btn-ghost btn-small" onclick="removeF(\'' + f.id + '\')">×</button>';
     } else {
-      acts = '<a class="btn btn-small" href="/file/' + f.id + '" download="' + esc(f.name) + '">Скачать</a>'
-           + '<button class="btn-ghost btn-small" onclick="removeF(\'' + f.id + '\')">×</button>';
+      acts = '<a class="btn btn-small" href="/file/' + f.id + '" download="' + esc(f.name) + '">Скачать</a>' +
+             '<button class="btn-ghost btn-small" onclick="removeF(\'' + f.id + '\')">×</button>';
     }
-    /* FIX: имя и размер вынесены в левую колонку — на узких экранах строка не ломается */
-    html += '<div class="row"><div class="fmain"><div class="fname">' + esc(f.name) + '</div>'
-          + '<div class="fsize">' + fmt(f.size) + '</div></div>'
-          + '<div class="facts">' + acts + '</div></div>';
+    html += '<div class="row">' + thumb +
+            '<div class="fmain" onclick="openViewer(' + i + ')">' +
+            '<div class="fname">' + esc(f.name) + '</div>' +
+            '<div class="fsize">' + fmt(f.size) + '</div></div>' +
+            '<div class="facts">' + acts + '</div></div>';
   }
   el.innerHTML = html;
   el.className = "";
+}
+
+/* предпросмотр: полноэкранный просмотрщик для изображений */
+function openViewer(i){
+  var f = currentList[i];
+  if (!f) return;
+  if (!isImage(f.name)) { toast("Предпросмотр доступен для изображений — остальные скачайте"); return; }
+  document.getElementById("viewerImg").src = "/file/" + f.id;
+  document.getElementById("viewerCap").textContent = f.name;
+  document.getElementById("viewer").classList.add("show");
+}
+function closeViewer(){
+  document.getElementById("viewer").classList.remove("show");
+  document.getElementById("viewerImg").src = "";
 }
 
 function refresh(){
@@ -117,43 +169,56 @@ function refresh(){
 setInterval(refresh, 2000);
 refresh();
 
-// ---- отправка с этого устройства ----
-// в приложении — нативный выбор файлов через мост, в браузере — свой input
+/* ---------- отправка: файлы и папки ---------- */
+
 var browserInput = document.createElement("input");
 browserInput.type = "file";
 browserInput.multiple = true;
 browserInput.style.display = "none";
 document.body.appendChild(browserInput);
 
+var browserFolder = document.createElement("input");
+browserFolder.type = "file";
+browserFolder.setAttribute("webkitdirectory", "");
+browserFolder.style.display = "none";
+document.body.appendChild(browserFolder);
+
 document.getElementById("pickBtn").onclick = function(){
-  if(hasBridge){
+  if (hasBridge){
     var r = PairFilesAndroid.pickFiles();
-    if(r === "ERR") alert("Сначала запусти локальную сессию на главном экране приложения");
+    if (r === "ERR") toast("Сначала запусти локальную сессию на главном экране приложения");
   } else {
     browserInput.click();
   }
 };
 
-browserInput.onchange = function(){
-  var files = browserInput.files;
-  if(!files || !files.length) return;
+document.getElementById("pickFolderBtn").onclick = function(){
+  if (hasBridge){
+    var r = PairFilesAndroid.pickFolder();
+    if (r === "ERR") toast("Сначала запусти локальную сессию на главном экране приложения");
+  } else {
+    browserFolder.click();
+  }
+};
+
+function uploadSeq(files){
+  if (!files || !files.length) return;
   var idx = 0;
   var label = document.getElementById("plabel"), bar = document.getElementById("bar");
   label.style.display = "block"; bar.style.display = "block";
   function next(){
-    if(idx >= files.length){
-      browserInput.value = "";
+    if (idx >= files.length){
       label.style.display = "none"; bar.style.display = "none";
       refresh();
       return;
     }
     var f = files[idx];
     var xhr = new XMLHttpRequest();
-    xhr.open("POST", "/upload?name=" + encodeURIComponent(f.name), true);
+    xhr.open("POST", "/upload?name=" + encodeURIComponent(f.webkitRelativePath || f.name), true);
     xhr.upload.onprogress = function(e){
-      if(e.lengthComputable){
+      if (e.lengthComputable){
         bar.firstElementChild.style.width = Math.round(100 * e.loaded / e.total) + "%";
-        label.textContent = f.name + " — " + Math.round(100 * e.loaded / e.total) + "%";
+        label.textContent = (f.webkitRelativePath || f.name) + " — " + Math.round(100 * e.loaded / e.total) + "%";
       }
     };
     xhr.onload = function(){ idx++; next(); };
@@ -161,43 +226,62 @@ browserInput.onchange = function(){
     xhr.send(f);
   }
   next();
-};
+}
+browserInput.onchange = function(){ uploadSeq(browserInput.files); browserInput.value = ""; };
+browserFolder.onchange = function(){ uploadSeq(browserFolder.files); browserFolder.value = ""; };
 
-// мост вызовет это после нативного выбора — список подтянется поллером, но ускорим
 window.pfPicked = function(){ refresh(); };
 
-/* FIX: с патчем MainActivity saveIncoming возвращает "started", а результат
-   приходит колбэком window.onPairFilesSaved — копия файла идёт в фоне и
-   не блокирует JavaBridge. Прежний вариант с "ok" сохранён для совместимости */
+/* ---------- сохранение: прогресс и результат ---------- */
+
+window.onPairFilesProgress = function(id, pct){
+  var b = document.getElementById("save-" + id);
+  if (b) b.textContent = pct + "%";
+};
 window.onPairFilesSaved = function(id, status){
-  if(status === "ok") refresh();
+  refresh();
+  if (status !== "ok") toast("Ошибка сохранения файла");
 };
 
 function saveIncoming(id){
-  if(!hasBridge) return;
+  if (!hasBridge) return;
   var r = PairFilesAndroid.saveIncoming(id);
-  if(r !== "ok" && r !== "started") alert("Не удалось сохранить файл");
-  if(r === "started") toast("Сохраняем…");
+  if (r === "ERR") toast("Не удалось сохранить файл");
+  else if (r === "started"){ var b = document.getElementById("save-" + id); if (b) b.textContent = "…"; }
+  /* "PERM" — разрешение запрошено, пользователь повторит нажатие */
 }
 
-/* лёгкий тост вместо alert — меньше похоже на браузер */
-function toast(msg){
-  var t = document.createElement("div");
-  t.textContent = msg;
-  t.style.cssText = "position:fixed;left:20px;right:20px;bottom:calc(20px + env(safe-area-inset-bottom));" +
-    "background:var(--panel2);color:var(--text);border-radius:12px;padding:13px 16px;font-size:14px;" +
-    "text-align:center;z-index:99;box-shadow:0 6px 24px rgba(0,0,0,.4);opacity:0;transition:opacity .2s";
-  document.body.appendChild(t);
-  requestAnimationFrame(function(){ t.style.opacity = "1"; });
-  setTimeout(function(){ t.style.opacity = "0"; setTimeout(function(){ t.remove(); }, 250); }, 2200);
+function saveAll(){
+  for (var i = 0; i < currentList.length; i++){
+    (function(id){ setTimeout(function(){ saveIncoming(id); }, i * 400); })(currentList[i].id);
+  }
 }
+document.getElementById("saveAllBtn").onclick = saveAll;
 
 function removeF(id){
   fetch("/remove?id=" + encodeURIComponent(id), {method: "POST"}).then(refresh);
 }
+document.getElementById("delAllBtn").onclick = function(){
+  for (var i = 0; i < currentList.length; i++){
+    (function(id){ fetch("/remove?id=" + encodeURIComponent(id), {method: "POST"}); })(currentList[i].id);
+  }
+  refresh();
+};
 
+function toast(msg){
+  var t = document.createElement("div");
+  t.textContent = msg;
+  t.style.cssText = "position:fixed;left:20px;right:20px;bottom:calc(20px + env(safe-area-inset-bottom));" +
+    "background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:13px 16px;" +
+    "font-size:14px;text-align:center;z-index:99;opacity:0;transition:opacity .2s";
+  document.body.appendChild(t);
+  requestAnimationFrame(function(){ t.style.opacity = "1"; });
+  setTimeout(function(){ t.style.opacity = "0"; setTimeout(function(){ t.remove(); }, 250); }, 2400);
+}
+
+/* завершение сессии возвращает на главный экран приложения */
 document.getElementById("stopBtn").onclick = function(){
-  if(!hasBridge){
+  if (!hasBridge){
     toast("Сессия запущена на телефоне — заверши её там");
     return;
   }

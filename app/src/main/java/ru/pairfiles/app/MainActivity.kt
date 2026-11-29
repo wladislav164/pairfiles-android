@@ -285,7 +285,7 @@ class MainActivity : AppCompatActivity() {
                 try {
                     // SO_REUSEADDR ставим ДО bind: иначе, если в сети два телефона,
                     // у второго привязка к порту падает и он никого не видит
-                    sock = DatagramSocket(null)
+                    sock = DatagramSocket(null as InetSocketAddress?)
                     sock.reuseAddress = true
                     sock.broadcast = true
                     sock.bind(InetSocketAddress(DISCOVERY_PORT))
@@ -390,7 +390,7 @@ class MainActivity : AppCompatActivity() {
                     if (a !is Inet4Address || a.isLoopbackAddress) continue
                     val prefix = ia.networkPrefixLength
                     if (prefix < 8 || prefix > 31) continue
-                    val bc = subnetBroadcast(a, prefix) ?: continue
+                    val bc = subnetBroadcast(a, prefix.toInt()) ?: continue
                     if (!out.contains(bc)) out.add(bc)
                 }
             }

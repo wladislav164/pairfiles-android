@@ -2,59 +2,78 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>PairFiles · Локальная передача</title>
 <style>
 :root{--bg:#0f1222;--panel:#1a1f35;--panel2:#222845;--line:#2e3557;--accent:#4f6ef7;--accent2:#9333ea;--ok:#34c98e;--muted:#9aa3c7;--text:#e8ecff}
-*{box-sizing:border-box;margin:0;padding:0}
-body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:20px;max-width:760px;margin:0 auto}
-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
-.brand{font-size:18px;font-weight:800}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  padding-bottom:30px;max-width:760px;margin:0 auto}
+/* липкий app-bar с кодом сессии */
+.appbar{position:sticky;top:0;z-index:10;display:flex;justify-content:space-between;align-items:center;
+  padding:calc(12px + env(safe-area-inset-top)) 20px 12px;background:rgba(15,18,34,.92);backdrop-filter:blur(8px)}
+.brand{font-size:17px;font-weight:800}
 .brand span{color:var(--accent)}
-.badge{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;padding:6px 12px;border-radius:999px;font-size:13px;font-weight:700;letter-spacing:1px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
-.urls{word-break:break-all;font-size:13px;color:var(--muted);margin-top:8px;line-height:1.6}
-.hint{font-size:12px;color:var(--muted);margin-top:12px;line-height:1.5}
-.row{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
-.row:last-child{border-bottom:none}
-.fname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
-.fsize{color:var(--muted);font-size:12px;flex-shrink:0}
-button,.btn{cursor:pointer;border:none;border-radius:10px;padding:10px 16px;font-size:14px;font-weight:600;color:#fff;background:linear-gradient(135deg,var(--accent),var(--accent2));text-decoration:none;display:inline-block}
-.btn-ghost{background:none;border:1px solid var(--line);color:var(--muted)}
-.btn-small{padding:6px 10px;font-size:12px;border-radius:8px}
-#bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:10px;display:none}
+.badge{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;padding:5px 14px;
+  border-radius:999px;font-size:12px;font-weight:700;letter-spacing:1px}
+main{padding:0 20px}
+.card{background:var(--panel);border-radius:20px;padding:18px;margin-bottom:14px}
+.sect{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:10px}
+.urls{word-break:break-all;font-size:13px;color:var(--muted);line-height:1.6}
+.hint{font-size:12px;color:var(--muted);margin-top:10px;line-height:1.5}
+
+/* первичная кнопка — крупная, с тенью бренда; призрачная — вторичная */
+button,.btn{cursor:pointer;user-select:none;border:none;border-radius:14px;padding:14px 18px;font-size:15px;font-weight:700;
+  color:#fff;background:linear-gradient(135deg,var(--accent),var(--accent2));text-decoration:none;display:inline-block;
+  box-shadow:0 4px 18px rgba(79,110,247,.22);transition:transform .08s,opacity .08s}
+button:active,.btn:active{transform:scale(.98);opacity:.88}
+.btn-ghost{background:var(--panel2);border:1px solid var(--line);color:var(--muted);box-shadow:none}
+.btn-ghost:active{background:var(--panel)}
+.btn-small{padding:9px 14px;font-size:13px;border-radius:10px}
+.btn-wide{width:100%;padding:17px 18px;font-size:16px}
+
+/* прогресс */
+#bar{height:6px;background:var(--panel2);border-radius:3px;overflow:hidden;margin-top:12px;display:none}
 #bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));width:0%;transition:width .15s}
-#plabel{font-size:12px;color:var(--muted);margin-top:6px;display:none}
-.empty{color:var(--muted);font-size:14px}
+#plabel{font-size:12px;color:var(--muted);margin-top:8px;display:none}
+
+/* список файлов — плотные строки с разделителями, как в файловом менеджере */
+.row{display:flex;gap:12px;align-items:center;padding:13px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:none}
+.fmain{flex:1;min-width:0}
+.fname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:600}
+.fsize{color:var(--muted);font-size:12px;margin-top:2px}
+.facts{display:flex;gap:8px;flex-shrink:0}
+.empty{color:var(--muted);font-size:14px;padding:6px 0}
 </style>
 </head>
 <body>
-<header>
+<header class="appbar">
   <div class="brand">Pair<span>Files</span> · локальная сеть</div>
   <div class="badge">код __CODE__</div>
 </header>
+<main>
+  <div class="card">
+    <button class="btn-wide" id="pickBtn">Выбрать файлы для отправки</button>
+    <div id="plabel">Загрузка…</div>
+    <div id="bar"><i></i></div>
+  </div>
 
-<div class="card">
-  <button id="pickBtn">Выбрать файлы для отправки</button>
-  <div id="plabel">Загрузка…</div>
-  <div id="bar"><i></i></div>
-</div>
+  <div class="card">
+    <div class="sect">Файлы</div>
+    <div id="files" class="empty">Загрузка списка…</div>
+  </div>
 
-<div class="card">
-  <div id="files" class="empty">Загрузка списка…</div>
-</div>
+  <div class="card">
+    <div class="sect">Адрес для других устройств</div>
+    <div class="hint" style="margin-top:0">Открой на втором устройстве в той же Wi-Fi-сети — попросит этот же код:</div>
+    <div class="urls">__IPS__</div>
+  </div>
 
-<div class="card">
-  <div style="font-size:13px;font-weight:600;margin-bottom:4px">Адрес для других устройств</div>
-  <div class="hint">Открой на втором устройстве в той же Wi-Fi-сети — попросит этот же код:</div>
-  <div class="urls">__IPS__</div>
-</div>
+  <button class="btn-ghost btn-wide" id="stopBtn">Завершить сессию</button>
 
-<div style="display:flex;gap:10px">
-  <button class="btn-ghost" id="stopBtn">Завершить сессию</button>
-</div>
-
-<div class="hint">Файлы идут по локальной сети напрямую и без шифрования — пользуйся только в доверенной сети. На компьютере нажми «Скачать», файл упадёт в загрузки браузера. На телефоне кнопка «Сохранить» кладёт файл в «Загрузки/PairFiles».</div>
+  <div class="hint" style="padding:0 4px">Файлы идут по локальной сети напрямую и без шифрования — пользуйся только в доверенной сети. На компьютере «Скачать» кладёт файл в загрузки браузера, на телефоне «Сохранить» — в «Загрузки/PairFiles».</div>
+</main>
 
 <script>
 var hasBridge = (typeof PairFilesAndroid !== "undefined");
@@ -83,8 +102,10 @@ function render(list){
       acts = '<a class="btn btn-small" href="/file/' + f.id + '" download="' + esc(f.name) + '">Скачать</a>'
            + '<button class="btn-ghost btn-small" onclick="removeF(\'' + f.id + '\')">×</button>';
     }
-    html += '<div class="row"><div class="fname">' + esc(f.name) + '</div>'
-          + '<div class="fsize">' + fmt(f.size) + '</div>' + acts + '</div>';
+    /* FIX: имя и размер вынесены в левую колонку — на узких экранах строка не ломается */
+    html += '<div class="row"><div class="fmain"><div class="fname">' + esc(f.name) + '</div>'
+          + '<div class="fsize">' + fmt(f.size) + '</div></div>'
+          + '<div class="facts">' + acts + '</div></div>';
   }
   el.innerHTML = html;
   el.className = "";
@@ -145,10 +166,30 @@ browserInput.onchange = function(){
 // мост вызовет это после нативного выбора — список подтянется поллером, но ускорим
 window.pfPicked = function(){ refresh(); };
 
+/* FIX: с патчем MainActivity saveIncoming возвращает "started", а результат
+   приходит колбэком window.onPairFilesSaved — копия файла идёт в фоне и
+   не блокирует JavaBridge. Прежний вариант с "ok" сохранён для совместимости */
+window.onPairFilesSaved = function(id, status){
+  if(status === "ok") refresh();
+};
+
 function saveIncoming(id){
   if(!hasBridge) return;
   var r = PairFilesAndroid.saveIncoming(id);
-  if(r !== "ok") alert("Не удалось сохранить файл");
+  if(r !== "ok" && r !== "started") alert("Не удалось сохранить файл");
+  if(r === "started") toast("Сохраняем…");
+}
+
+/* лёгкий тост вместо alert — меньше похоже на браузер */
+function toast(msg){
+  var t = document.createElement("div");
+  t.textContent = msg;
+  t.style.cssText = "position:fixed;left:20px;right:20px;bottom:calc(20px + env(safe-area-inset-bottom));" +
+    "background:var(--panel2);color:var(--text);border-radius:12px;padding:13px 16px;font-size:14px;" +
+    "text-align:center;z-index:99;box-shadow:0 6px 24px rgba(0,0,0,.4);opacity:0;transition:opacity .2s";
+  document.body.appendChild(t);
+  requestAnimationFrame(function(){ t.style.opacity = "1"; });
+  setTimeout(function(){ t.style.opacity = "0"; setTimeout(function(){ t.remove(); }, 250); }, 2200);
 }
 
 function removeF(id){
@@ -157,7 +198,7 @@ function removeF(id){
 
 document.getElementById("stopBtn").onclick = function(){
   if(!hasBridge){
-    alert("Сессия запущена на телефоне — заверши её там");
+    toast("Сессия запущена на телефоне — заверши её там");
     return;
   }
   PairFilesAndroid.stopLocal();

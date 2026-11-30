@@ -123,14 +123,15 @@ class MainActivity : AppCompatActivity() {
 
         webView.webChromeClient = object : WebChromeClient() {
 
-            /* FIX: WebView по умолчанию отклоняет запросы на чтение буфера —
-               сайт показывает «Браузер не дал доступ к буферу». Выдаём
-               разрешение явно: только clipboard, без лишнего */
+            /* FIX: RESOURCE_CLIPBOARD_* в PermissionRequest не существует —
+               прежние константы не компилировались. Разрешения выдаём только
+               на реально запрошенные камеру/микрофон; буфер читаем не через
+               permission, а напрямую в Bridge.readClipboard() */
             override fun onPermissionRequest(request: android.webkit.PermissionRequest) {
                 runOnUiThread {
                     val grants = request.resources.filter {
-                        it == android.webkit.PermissionRequest.RESOURCE_CLIPBOARD_READ ||
-                        it == android.webkit.PermissionRequest.RESOURCE_CLIPBOARD_WRITE
+                        it == android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE ||
+                        it == android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE
                     }
                     if (grants.isNotEmpty()) request.grant(grants.toTypedArray())
                     else request.deny()
@@ -362,6 +363,19 @@ class MainActivity : AppCompatActivity() {
         fun label(): String {
             val m = Build.MODEL ?: "Android"
             return if (m.length > 60) m.substring(0, 60) else m
+        }
+
+        /* FIX: чтение буфера через мост — navigator.clipboard.readText()
+           в WebView ненадёжен, сайт показывает «Браузер не дал доступ к
+           буферу». Сайт сначала пробует мост, потом стандартный API */
+        @JavascriptInterface
+        fun readClipboard(): String {
+            return try {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.primaryClip?.getItemAt(0)?.coerceToText(this@MainActivity)?.toString() ?: ""
+            } catch (e: Exception) {
+                ""
+            }
         }
 
         /* универсальный POST к api.php: JS передаёт action и параметры JSON-ом.

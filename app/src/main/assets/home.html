@@ -115,6 +115,15 @@ h1 span{color:var(--accent)}
   opacity:0; transition:opacity .3s; pointer-events:none; z-index:99;
 }
 .toast.show{opacity:.97}
+
+/* заглушка: нет сети */
+#offline{position:fixed; inset:0; z-index:50; display:none; align-items:center; justify-content:center;
+  background:rgba(15,18,34,.93)}
+.ph{max-width:360px; width:calc(100% - 48px); background:var(--card); border:1px solid var(--line);
+  border-radius:20px; padding:28px 20px; text-align:center}
+.ph-ico{font-size:40px; margin-bottom:10px}
+.ph-t{font-size:16px; font-weight:700; margin-bottom:6px}
+.ph-s{font-size:13px; color:var(--muted); line-height:1.5; margin-bottom:18px}
 </style>
 </head>
 <body>
@@ -158,12 +167,22 @@ h1 span{color:var(--accent)}
       <div id="lurls"></div>
       <button class="btn" onclick="openLocal()">Открыть локальную страницу</button>
       <button class="btn ghost" onclick="stopLocal()">Завершить сессию</button>
-      <div class="hint">Второе устройство должно быть в той же Wi‑Fi‑сети. Код уже внутри ссылки — отдельно ничего вводить не нужно. Если открыть адрес без кода, появится страница входа.</div>
+      <div class="hint">Второе устройство должно быть в той же Wi-Fi-сети. Код уже внутри ссылки — отдельно ничего вводить не нужно. Если открыть адрес без кода, появится страница входа.</div>
     </div>
   </div>
 </div>
 
 <div class="toast" id="toast"></div>
+
+<!-- заглушка: нет сети -->
+<div id="offline">
+  <div class="ph">
+    <div class="ph-ico">📴</div>
+    <div class="ph-t">Нет сети</div>
+    <div class="ph-s">Подключись к Wi-Fi или мобильному интернету, чтобы передавать файлы</div>
+    <button class="btn" onclick="updNet()">Повторить</button>
+  </div>
+</div>
 
 <script>
 var SITE = "https://pairfiles.ru/";
@@ -197,7 +216,9 @@ function updNet(){
   el.className = (t === "wifi" ? "on" : t === "cell" ? "warn" : "");
   var isWifi = t === "wifi";
   document.getElementById("btnLocal").disabled = hasBridge && !isWifi;
-  document.getElementById("warn").style.display = (hasBridge && !isWifi) ? "block" : "none";
+  document.getElementById("warn").style.display = (hasBridge && !isWifi && t !== "none") ? "block" : "none";
+  /* заглушка на полное отсутствие сети */
+  document.getElementById("offline").style.display = (hasBridge && t === "none") ? "flex" : "none";
 }
 
 /* ---------- копирование адреса ---------- */

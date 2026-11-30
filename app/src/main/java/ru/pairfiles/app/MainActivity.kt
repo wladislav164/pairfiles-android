@@ -42,9 +42,8 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
-    private var server: LocalServer? = null
 
-    private companion object {
+    companion object {
         const val FILE_CHOOSER = 1001
         const val PICK_FILES = 102
         const val PICK_FOLDER = 103
@@ -52,6 +51,10 @@ class MainActivity : AppCompatActivity() {
         const val REQ_NOTIF = 105
         val LOCAL_IP = Regex("^\\d{1,3}(\\.\\d{1,3}){3}$")
         const val API_URL = "https://pairfiles.ru/api.php"
+
+        /* активный локальный сервер в статике: его видят и активность,
+           и ServerService (уведомление в шторке) */
+        var activeServer: LocalServer? = null
 
         /* вотчинг онлайн-сессии внутри WebView: как только сайт стёр
            pf-session (endLocal делает forgetSession) — возвращаемся
@@ -94,7 +97,7 @@ class MainActivity : AppCompatActivity() {
             javaScriptEnabled = true
             domStorageEnabled = true
             mediaPlaybackRequiresUserGesture = false
-            /* FIX: useWideViewPort и loadWithOverviewMode убраны — они вызывали
+            /* useWideViewPort и loadWithOverviewMode убраны — они вызывали
                случайный масштаб и обрезание текста слева */
             textZoom = 100
         }
@@ -123,10 +126,8 @@ class MainActivity : AppCompatActivity() {
 
         webView.webChromeClient = object : WebChromeClient() {
 
-            /* FIX: RESOURCE_CLIPBOARD_* в PermissionRequest не существует —
-               прежние константы не компилировались. Разрешения выдаём только
-               на реально запрошенные камеру/микрофон; буфер читаем не через
-               permission, а напрямую в Bridge.readClipboard() */
+            /* разрешения выдаём только на камеру/микрофон; буфер читаем
+               напрямую в Bridge.readClipboard() */
             override fun onPermissionRequest(request: android.webkit.PermissionRequest) {
                 runOnUiThread {
                     val grants = request.resources.filter {
@@ -169,7 +170,7 @@ class MainActivity : AppCompatActivity() {
                    сервера передаём код авторизации заголовком */
                 val h = uri.host
                 if (h != null && LOCAL_IP.matches(h) && uri.port in 8088..8299) {
-                    server?.let { req.addRequestHeader("Cookie", "pfk=" + it.authCode()) }
+                    activeServer?.let { req.addRequestHeader("Cookie", "pfk=" + it.authCode()) }
                 }
                 (getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(req)
                 Toast.makeText(this, "Загрузка: $name", Toast.LENGTH_SHORT).show()
@@ -193,12 +194,99 @@ class MainActivity : AppCompatActivity() {
         loadFromIntent(intent)
     }
 
+    /* FIX: шеринг из галереи и других приложений — только локальная сеть */
     private fun loadFromIntent(intent: Intent?) {
+        val action = intent?.action
+        if (action == Intent.ACTION_SEND || action == Intent.ACTION_SEND_MULTIPLE) {
+            handleShare(intent)
+            return
+        }
         val uri = intent?.data
         if (uri != null && (uri.host?.endsWith("pairfiles.ru") == true)) {
             webView.loadUrl(uri.toString())
         } else if (webView.url.isNullOrBlank() || (webView.url ?: "").startsWith("file")) {
             webView.loadUrl("file:///android_asset/home.html")
+        }
+    }
+
+    private fun handleShare(intent: Intent) {
+        val uris = ArrayList<Uri>()
+        if (intent.action == Intent.ACTION_SEND_MULTIPLE) {
+            val list: ArrayList<Uri>? =
+                if (Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                else @Suppress("DEPRECATION") intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)
+            list?.let { uris.addAll(it) }
+        } else {
+            val u: Uri? =
+                if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                else @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_STREAM)
+            u?.let { uris.add(it) }
+        }
+        if (uris.isEmpty()) {
+            Toast.makeText(this, "Файл не найден в передаче", Toast.LENGTH_SHORT).show()
+            webView.loadUrl("file:///android_asset/home.html")
+            return
+        }
+        val s = ensureLocalServer()
+        if (s == null) {
+            Toast.makeText(this, "Не удалось запустить локальный сервер", Toast.LENGTH_SHORT).show()
+            return
+        }
+        var added = 0
+        for (u in uris) {
+            var name = "файл"
+            var size = -1L
+            try {
+                contentResolver.query(u, null, null, null, null)?.use { c ->
+                    if (c.moveToFirst()) {
+                        val ni = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                        val si = c.getColumnIndex(android.provider.OpenableColumns.SIZE)
+                        if (ni >= 0 && !c.isNull(ni)) name = c.getString(ni)
+                        if (si >= 0 && !c.isNull(si)) size = c.getLong(si)
+                    }
+                }
+            } catch (e: Exception) {
+            }
+            s.addEntry(u, name, size)
+            added++
+        }
+        Toast.makeText(this, "Файлов в сессии: $added — открой адрес на втором устройстве", Toast.LENGTH_LONG).show()
+        val url = s.primaryUrl()
+        if (url != null) webView.loadUrl(url) else webView.loadUrl("file:///android_asset/home.html")
+    }
+
+    /* единая точка запуска локального сервера: создаёт при необходимости
+       и поднимает фоновый сервис с уведомлением в шторке */
+    private fun ensureLocalServer(): LocalServer? {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityCompat.requestPermissions(
+                this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIF
+            )
+        }
+        if (activeServer == null) {
+            activeServer = try {
+                LocalServer.start(applicationContext)
+            } catch (e: Exception) {
+                null
+            }
+        }
+        val s = activeServer ?: return null
+        ServerService.start(this)
+        return s
+    }
+
+    override fun onResume() {
+        super.onResume()
+        /* если сессию погасили из уведомления («Отключить» в шторке) —
+           возвращаем интерфейс на главный экран */
+        if (activeServer == null) {
+            val u = webView.url
+            if (!u.isNullOrBlank() && !u.startsWith("file") && !u.contains("pairfiles.ru")) {
+                webView.loadUrl("file:///android_asset/home.html")
+            }
         }
     }
 
@@ -227,7 +315,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         if (requestCode == PICK_FILES && resultCode == RESULT_OK && data != null) {
-            val s = server ?: return
+            val s = activeServer ?: return
             val uris = ArrayList<Uri>()
             data.clipData?.let { clip ->
                 for (i in 0 until clip.itemCount) clip.getItemAt(i).uri?.let { uris.add(it) }
@@ -261,7 +349,7 @@ class MainActivity : AppCompatActivity() {
         }
         if (requestCode == PICK_FOLDER && resultCode == RESULT_OK && data != null) {
             val tree = data.data ?: return
-            val s = server ?: return
+            val s = activeServer ?: return
             try {
                 contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             } catch (e: Exception) {
@@ -321,8 +409,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        server?.stop()
-        server = null
+        activeServer?.stop()
+        activeServer = null
+        ServerService.stop(this)
         super.onDestroy()
     }
 
@@ -365,7 +454,7 @@ class MainActivity : AppCompatActivity() {
             return if (m.length > 60) m.substring(0, 60) else m
         }
 
-        /* FIX: чтение буфера через мост — navigator.clipboard.readText()
+        /* чтение буфера через мост — navigator.clipboard.readText()
            в WebView ненадёжен, сайт показывает «Браузер не дал доступ к
            буферу». Сайт сначала пробует мост, потом стандартный API */
         @JavascriptInterface
@@ -403,8 +492,7 @@ class MainActivity : AppCompatActivity() {
                 conn.outputStream.use { it.write(body) }
                 conn.inputStream.bufferedReader().use { it.readText() }
             } catch (e: Exception) {
-                /* FIX: вместо заглушки — реальная причина ошибки,
-                   чтобы по тосту сразу видеть: DNS, таймаут, редирект */
+                /* вместо заглушки — реальная причина ошибки */
                 val detail = e.javaClass.simpleName + (e.message?.let { ": $it" } ?: "")
                 "{\"ok\":false,\"error\":" + JSONObject.quote("Сеть: " + detail.take(120)) + "}"
             }
@@ -419,35 +507,26 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun startLocal(): String {
-            /* уведомления о полученных файлах — разрешение спросим один раз */
-            if (Build.VERSION.SDK_INT >= 33 &&
-                ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED
-            ) {
-                ActivityCompat.requestPermissions(
-                    this@MainActivity, arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIF
-                )
-            }
-            if (server == null) server = LocalServer.start(applicationContext)
-            val s = server ?: return "ERR"
+            val s = ensureLocalServer() ?: return "ERR"
             return s.primaryUrl() ?: "ERR"
         }
 
         @JavascriptInterface
         fun stopLocal(): String {
-            server?.stop()
-            server = null
+            activeServer?.stop()
+            activeServer = null
+            ServerService.stop(this@MainActivity)
             return "ok"
         }
 
         @JavascriptInterface
         fun localUrl(): String {
-            return server?.urlsJson() ?: "[]"
+            return activeServer?.urlsJson() ?: "[]"
         }
 
         @JavascriptInterface
         fun pickFiles(): String {
-            if (server == null) return "ERR"
+            if (activeServer == null) return "ERR"
             runOnUiThread {
                 val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
@@ -461,7 +540,7 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun pickFolder(): String {
-            if (server == null) return "ERR"
+            if (activeServer == null) return "ERR"
             runOnUiThread {
                 startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_FOLDER)
             }
@@ -473,7 +552,7 @@ class MainActivity : AppCompatActivity() {
            результат — onPairFilesSaved */
         @JavascriptInterface
         fun saveIncoming(id: String): String {
-            val s = server ?: return "ERR"
+            val s = activeServer ?: return "ERR"
             val name = s.entryName(id) ?: return "ERR"
             val size = s.entrySize(id)
 

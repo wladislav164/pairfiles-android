@@ -3,94 +3,102 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>PairFiles · Локальная передача</title>
+<title>PairFiles · локальная сеть</title>
 <style>
-:root{--bg:#0f1222;--panel:#1a1f35;--panel2:#222845;--line:#2e3557;--accent:#4f6ef7;--accent2:#9333ea;--ok:#34c98e;--muted:#9aa3c7;--text:#e8ecff}
+:root{
+  --accent:#4f6ef7; --accent-dark:#3b55d9;
+  --bg:#0f1222; --card:#1a1f35; --card2:#222845; --text:#eef1ff; --muted:#9aa3c7;
+  --line:#2e3557; --ok:#34c98e;
+}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
-body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-  max-width:760px;margin:0 auto;padding-bottom:30px}
-.appbar{position:sticky;top:0;z-index:10;display:flex;justify-content:space-between;align-items:center;
-  padding:calc(12px + env(safe-area-inset-top)) 20px 12px;background:rgba(15,18,34,.92);backdrop-filter:blur(8px)}
-.brand{font-size:17px;font-weight:800}
+body{
+  font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif; color:var(--text);
+  background:radial-gradient(1200px 600px at 80% -10%, #2b3a8f55, transparent),
+             radial-gradient(900px 500px at -10% 110%, #6d28d955, transparent), var(--bg);
+  background-attachment:fixed;
+  min-height:100vh; max-width:760px; margin:0 auto; padding-bottom:30px;
+}
+header{padding:calc(14px + env(safe-area-inset-top)) 20px 14px; display:flex; align-items:center; gap:12px; border-bottom:1px solid var(--line)}
+.logo{width:36px; height:36px; border-radius:10px; flex:none;
+  background:linear-gradient(135deg, var(--accent), #9333ea);
+  display:flex; align-items:center; justify-content:center; font-size:18px}
+.brand{font-weight:800; font-size:20px; letter-spacing:.3px}
 .brand span{color:var(--accent)}
-.badge{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;padding:5px 14px;
-  border-radius:999px;font-size:12px;font-weight:700;letter-spacing:1px}
-main{padding:0 20px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
-.sect{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:10px}
-.urls{word-break:break-all;font-size:13px;color:var(--muted);line-height:1.6}
-.hint{font-size:12px;color:var(--muted);margin-top:10px;line-height:1.5}
-button,.btn{cursor:pointer;user-select:none;border:none;border-radius:12px;padding:13px 16px;font-size:14px;font-weight:700;
-  color:#fff;background:linear-gradient(135deg,var(--accent),var(--accent2));text-decoration:none;display:inline-block;
-  box-shadow:0 4px 18px rgba(79,110,247,.22);transition:transform .08s,opacity .08s}
-button:active,.btn:active{transform:scale(.98);opacity:.88}
-.btn-ghost{background:var(--panel2);border:1px solid var(--line);color:var(--muted);box-shadow:none}
-.btn-ghost:active{background:var(--panel)}
-.btn-small{padding:8px 12px;font-size:12px;border-radius:9px}
-.btn-wide{width:100%;padding:16px 18px;font-size:16px}
-.btn-row{display:flex;gap:10px;margin-top:10px}
-.btn-row .btn,.btn-row button{flex:1}
-#bar{height:6px;background:var(--panel2);border-radius:3px;overflow:hidden;margin-top:12px;display:none}
-#bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));width:0%;transition:width .15s}
-#plabel{font-size:12px;color:var(--muted);margin-top:8px;display:none}
-
-/* строки файлов: превью-миниатюра, имя с путём, действия справа */
-.row{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.tagline{color:var(--muted); font-size:13px; display:none}
+@media (min-width:420px){ .tagline{display:block} }
+.badge{margin-left:auto; background:linear-gradient(135deg, var(--accent), var(--accent-dark));
+  color:#fff; padding:5px 14px; border-radius:999px; font-size:12px; font-weight:700;
+  letter-spacing:.5px; white-space:nowrap; flex:none}
+main{padding:16px 20px}
+.card{background:var(--card); border:1px solid var(--line); border-radius:20px;
+  padding:20px; margin-bottom:14px; box-shadow:0 20px 50px -20px rgba(0,0,0,.6)}
+.sect{font-size:12px; font-weight:700; color:#7c86a2; text-transform:uppercase; letter-spacing:.8px; margin-bottom:10px}
+button,.btn{font:inherit; border:0; border-radius:12px; padding:13px 22px; cursor:pointer;
+  user-select:none; background:linear-gradient(135deg, var(--accent), var(--accent-dark));
+  color:#fff; font-weight:600; text-decoration:none; display:inline-block;
+  transition:transform .1s, opacity .2s}
+button:active,.btn:active{transform:scale(.97)}
+button.ghost,.btn.ghost{background:var(--card2); border:1px solid var(--line); color:var(--text)}
+.btn-wide{display:block; width:100%}
+.btn-wide + .btn-wide{margin-top:10px}
+.btn-sm{width:auto; padding:8px 14px; font-size:13px}
+#bar{height:8px; border-radius:6px; background:var(--card2); overflow:hidden; margin-top:12px; display:none}
+#bar i{display:block; height:100%; background:linear-gradient(90deg, var(--accent), #9333ea); width:0%; transition:width .3s}
+#plabel{font-size:12px; color:var(--muted); margin-top:8px; display:none; word-break:break-all}
+.row{display:flex; gap:12px; align-items:center; padding:12px 0; border-bottom:1px solid var(--line)}
 .row:last-child{border-bottom:none}
-.thumb{width:44px;height:44px;border-radius:10px;background:var(--panel2);border:1px solid var(--line);
-  display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;overflow:hidden;cursor:pointer}
-.thumb img{width:100%;height:100%;object-fit:cover}
-.fmain{flex:1;min-width:0;cursor:pointer}
-.fname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:600}
-.fsize{color:var(--muted);font-size:12px;margin-top:2px}
-.facts{display:flex;gap:8px;flex-shrink:0;align-items:center}
-.empty{color:var(--muted);font-size:14px;padding:6px 0}
-
-/* полноэкранный предпросмотр */
-#viewer{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:100;display:none;
-  align-items:center;justify-content:center;padding:20px}
+.thumb{width:44px; height:44px; border-radius:12px; background:var(--card2); border:1px solid var(--line);
+  display:flex; align-items:center; justify-content:center; font-size:20px; flex-shrink:0; overflow:hidden; cursor:pointer}
+.thumb img{width:100%; height:100%; object-fit:cover}
+.fmain{flex:1; min-width:0; cursor:pointer}
+.fname{overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:14px; font-weight:600}
+.fsize{color:var(--muted); font-size:12px; margin-top:2px}
+.facts{display:flex; gap:8px; flex-shrink:0; align-items:center}
+.empty{color:var(--muted); font-size:14px; padding:4px 0}
+#viewer{position:fixed; inset:0; background:rgba(0,0,0,.92); z-index:100; display:none; align-items:center; justify-content:center; padding:20px}
 #viewer.show{display:flex}
-#viewer img{max-width:100%;max-height:100%;object-fit:contain;border-radius:8px}
-#viewer .close{position:absolute;top:calc(12px + env(safe-area-inset-top));right:16px;
-  background:var(--panel2);border:1px solid var(--line);color:var(--text);
-  border-radius:999px;width:40px;height:40px;font-size:18px;line-height:1}
-#viewer .cap{position:absolute;bottom:calc(16px + env(safe-area-inset-bottom));left:20px;right:20px;
-  text-align:center;color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#viewer img{max-width:100%; max-height:100%; object-fit:contain; border-radius:8px}
+#viewer .close{position:absolute; top:calc(12px + env(safe-area-inset-top)); right:16px;
+  background:var(--card2); border:1px solid var(--line); color:var(--text);
+  border-radius:999px; width:40px; height:40px; font-size:18px; line-height:1}
+#viewer .cap{position:absolute; bottom:calc(16px + env(safe-area-inset-bottom)); left:20px; right:20px;
+  text-align:center; color:var(--muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.hint{font-size:12px; color:var(--muted); line-height:1.6; margin-top:6px}
+.toast{position:fixed; left:16px; right:16px; bottom:calc(16px + env(safe-area-inset-bottom));
+  background:#0b0d1a; color:var(--text); border:1px solid var(--line);
+  padding:13px 18px; border-radius:12px; font-size:14px; text-align:center;
+  opacity:0; transition:opacity .3s; pointer-events:none; z-index:99}
+.toast.show{opacity:.97}
 </style>
 </head>
 <body>
-<header class="appbar">
-  <div class="brand">Pair<span>Files</span> · локальная сеть</div>
+<header>
+  <div class="logo">📄</div>
+  <div class="brand">Pair<span>Files</span></div>
+  <div class="tagline">локальная сеть</div>
   <div class="badge">код __CODE__</div>
 </header>
 <main>
   <div class="card">
     <button class="btn-wide" id="pickBtn">Выбрать файлы</button>
-    <button class="btn-ghost btn-wide" id="pickFolderBtn" style="margin-top:10px">Выбрать папку</button>
+    <button class="btn-wide ghost" id="pickFolderBtn">Выбрать папку</button>
     <div id="plabel">Загрузка…</div>
     <div id="bar"><i></i></div>
   </div>
 
   <div class="card">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px">
       <div class="sect" style="margin:0">Файлы</div>
-      <div id="bulkBtns" style="display:none;gap:8px">
-        <button class="btn btn-small" id="saveAllBtn">Скачать все</button>
-        <button class="btn-ghost btn-small" id="delAllBtn">Удалить все</button>
+      <div id="bulkBtns" style="display:none; gap:8px">
+        <button class="btn-sm" id="saveAllBtn">Скачать все</button>
+        <button class="btn-sm ghost" id="delAllBtn">Удалить все</button>
       </div>
     </div>
-    <div id="files" class="empty">Загрузка списка…</div>
+    <div id="files" class="empty">Нажмите «Выбрать файлы», чтобы начать передачу</div>
   </div>
 
-  <div class="card">
-    <div class="sect">Адрес для других устройств</div>
-    <div class="hint" style="margin-top:0">Открой на втором устройстве в той же Wi-Fi-сети — попросит этот же код:</div>
-    <div class="urls">__IPS__</div>
-  </div>
-
-  <button class="btn-ghost btn-wide" id="stopBtn">Завершить сессию</button>
-
-  <div class="hint" style="padding:0 4px">Файлы идут по локальной сети напрямую и без шифрования — пользуйся только в доверенной сети. На компьютере «Скачать» кладёт файл в загрузки браузера, на телефоне «Сохранить» — в «Загрузки/PairFiles».</div>
+  <button class="btn-wide ghost" id="stopBtn">Завершить сессию</button>
+  <div class="hint">Файлы идут по Wi-Fi напрямую, без шифрования — пользуйся в доверенной сети. На компьютере «Скачать» кладёт файл в загрузки браузера, на телефоне «Сохранить» — в «Загрузки/PairFiles».</div>
 </main>
 
 <div id="viewer">
@@ -98,6 +106,8 @@ button:active,.btn:active{transform:scale(.98);opacity:.88}
   <img id="viewerImg" alt="">
   <div class="cap" id="viewerCap"></div>
 </div>
+
+<div class="toast" id="toast"></div>
 
 <script>
 var hasBridge = (typeof PairFilesAndroid !== "undefined");
@@ -120,11 +130,24 @@ function extOf(name){
 }
 function isImage(name){ return IMG_EXT.indexOf(extOf(name)) >= 0; }
 
+var toastTimer = null;
+function toast(msg){
+  var t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ t.classList.remove("show"); }, 2600);
+}
+
 function render(list){
   currentList = list;
   var el = document.getElementById("files");
   document.getElementById("bulkBtns").style.display = list.length > 1 ? "flex" : "none";
-  if (!list.length){ el.textContent = "Файлов пока нет"; el.className = "empty"; return; }
+  if (!list.length){
+    el.textContent = "Нажмите «Выбрать файлы», чтобы начать передачу";
+    el.className = "empty";
+    return;
+  }
   var html = "";
   for (var i = 0; i < list.length; i++){
     var f = list[i];
@@ -133,11 +156,11 @@ function render(list){
       : '<div class="thumb" onclick="openViewer(' + i + ')">📄</div>';
     var acts;
     if (hasBridge){
-      acts = '<button class="btn btn-small" id="save-' + f.id + '" onclick="saveIncoming(\'' + f.id + '\')">Сохранить</button>' +
-             '<button class="btn-ghost btn-small" onclick="removeF(\'' + f.id + '\')">×</button>';
+      acts = '<button class="btn-sm" id="save-' + f.id + '" onclick="saveIncoming(\'' + f.id + '\')">Сохранить</button>' +
+             '<button class="btn-sm ghost" onclick="removeF(\'' + f.id + '\')">×</button>';
     } else {
-      acts = '<a class="btn btn-small" href="/file/' + f.id + '" download="' + esc(f.name) + '">Скачать</a>' +
-             '<button class="btn-ghost btn-small" onclick="removeF(\'' + f.id + '\')">×</button>';
+      acts = '<a class="btn btn-sm" href="/file/' + f.id + '" download="' + esc(f.name) + '">Скачать</a>' +
+             '<button class="btn-sm ghost" onclick="removeF(\'' + f.id + '\')">×</button>';
     }
     html += '<div class="row">' + thumb +
             '<div class="fmain" onclick="openViewer(' + i + ')">' +
@@ -149,11 +172,10 @@ function render(list){
   el.className = "";
 }
 
-/* предпросмотр: полноэкранный просмотрщик для изображений */
 function openViewer(i){
   var f = currentList[i];
   if (!f) return;
-  if (!isImage(f.name)) { toast("Предпросмотр доступен для изображений — остальные скачайте"); return; }
+  if (!isImage(f.name)){ toast("Предпросмотр доступен для изображений"); return; }
   document.getElementById("viewerImg").src = "/file/" + f.id;
   document.getElementById("viewerCap").textContent = f.name;
   document.getElementById("viewer").classList.add("show");
@@ -168,8 +190,6 @@ function refresh(){
 }
 setInterval(refresh, 2000);
 refresh();
-
-/* ---------- отправка: файлы и папки ---------- */
 
 var browserInput = document.createElement("input");
 browserInput.type = "file";
@@ -186,16 +206,15 @@ document.body.appendChild(browserFolder);
 document.getElementById("pickBtn").onclick = function(){
   if (hasBridge){
     var r = PairFilesAndroid.pickFiles();
-    if (r === "ERR") toast("Сначала запусти локальную сессию на главном экране приложения");
+    if (r === "ERR") toast("Сначала запусти сессию на главном экране приложения");
   } else {
     browserInput.click();
   }
 };
-
 document.getElementById("pickFolderBtn").onclick = function(){
   if (hasBridge){
     var r = PairFilesAndroid.pickFolder();
-    if (r === "ERR") toast("Сначала запусти локальную сессию на главном экране приложения");
+    if (r === "ERR") toast("Сначала запусти сессию на главном экране приложения");
   } else {
     browserFolder.click();
   }
@@ -232,8 +251,6 @@ browserFolder.onchange = function(){ uploadSeq(browserFolder.files); browserFold
 
 window.pfPicked = function(){ refresh(); };
 
-/* ---------- сохранение: прогресс и результат ---------- */
-
 window.onPairFilesProgress = function(id, pct){
   var b = document.getElementById("save-" + id);
   if (b) b.textContent = pct + "%";
@@ -248,7 +265,6 @@ function saveIncoming(id){
   var r = PairFilesAndroid.saveIncoming(id);
   if (r === "ERR") toast("Не удалось сохранить файл");
   else if (r === "started"){ var b = document.getElementById("save-" + id); if (b) b.textContent = "…"; }
-  /* "PERM" — разрешение запрошено, пользователь повторит нажатие */
 }
 
 function saveAll(){
@@ -268,25 +284,15 @@ document.getElementById("delAllBtn").onclick = function(){
   refresh();
 };
 
-function toast(msg){
-  var t = document.createElement("div");
-  t.textContent = msg;
-  t.style.cssText = "position:fixed;left:20px;right:20px;bottom:calc(20px + env(safe-area-inset-bottom));" +
-    "background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:13px 16px;" +
-    "font-size:14px;text-align:center;z-index:99;opacity:0;transition:opacity .2s";
-  document.body.appendChild(t);
-  requestAnimationFrame(function(){ t.style.opacity = "1"; });
-  setTimeout(function(){ t.style.opacity = "0"; setTimeout(function(){ t.remove(); }, 250); }, 2400);
-}
-
-/* завершение сессии возвращает на главный экран приложения */
+/* FIX: возврат на главный экран через мост — переход на file:// из
+   страницы блокируется настройками WebView (allowFileAccess=false) */
 document.getElementById("stopBtn").onclick = function(){
   if (!hasBridge){
     toast("Сессия запущена на телефоне — заверши её там");
     return;
   }
   PairFilesAndroid.stopLocal();
-  location.href = "file:///android_asset/home.html";
+  PairFilesAndroid.goHome();
 };
 </script>
 </body>

@@ -81,7 +81,23 @@ h1 span{color:var(--accent)}
   margin:16px 0; padding:16px 8px; border-radius:16px;
   background:var(--card2); border:1px dashed var(--accent); color:var(--accent);
 }
-.purls{font-size:12px; color:var(--muted); word-break:break-all; line-height:1.7; margin-bottom:18px}
+/* адрес — в рамке, с кнопкой копирования */
+.urlbox{
+  display:flex; align-items:center; gap:10px;
+  background:var(--card2); border:1px solid var(--line); border-radius:12px;
+  padding:10px 12px; margin-bottom:8px;
+}
+.urlbox .u{
+  flex:1; min-width:0; text-align:left;
+  font-family:ui-monospace,Menlo,Consolas,monospace;
+  font-size:13px; color:var(--accent); word-break:break-all; line-height:1.5;
+}
+.copybtn{
+  font:inherit; border:0; border-radius:9px; padding:7px 12px; flex:none;
+  font-size:12px; font-weight:700; cursor:pointer; user-select:none;
+  background:rgba(79,110,247,.15); color:var(--accent);
+}
+.copybtn:active{opacity:.7}
 .btn{display:block; width:100%; font:inherit; border:0; border-radius:14px; padding:15px 20px;
   font-size:15px; font-weight:700; cursor:pointer; user-select:none; color:#fff;
   background:linear-gradient(135deg, var(--accent), var(--accent-dark));
@@ -136,10 +152,10 @@ h1 span{color:var(--accent)}
   <!-- активная локальная сессия -->
   <div class="view" id="vSession">
     <div class="session-card">
-      <div class="stitle">Сессия активна · откройте адрес на втором устройстве</div>
+      <div class="stitle">Сессия активна</div>
       <div class="code-big" id="lcode">····</div>
-      <div class="stitle">Или откройте адрес</div>
-      <div class="purls" id="lurls"></div>
+      <div class="stitle">Адрес для второго устройства</div>
+      <div id="lurls"></div>
       <button class="btn" onclick="openLocal()">Открыть локальную страницу</button>
       <button class="btn ghost" onclick="stopLocal()">Завершить сессию</button>
       <div class="hint">Второе устройство должно быть в той же Wi‑Fi‑сети. Код уже внутри ссылки — отдельно ничего вводить не нужно. Если открыть адрес без кода, появится страница входа.</div>
@@ -184,6 +200,27 @@ function updNet(){
   document.getElementById("warn").style.display = (hasBridge && !isWifi) ? "block" : "none";
 }
 
+/* ---------- копирование адреса ---------- */
+
+function copyUrl(i){
+  var u = localUrls[i];
+  if (!u) return;
+  var done = function(){ toast("Адрес скопирован"); };
+  function fallback(){
+    var ta = document.createElement("textarea");
+    ta.value = u;
+    ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.focus(); ta.select();
+    try { document.execCommand("copy"); done(); }
+    catch(e){ toast("Не удалось скопировать"); }
+    document.body.removeChild(ta);
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(u).then(done, fallback);
+  } else fallback();
+}
+
 /* ---------- локальный режим ---------- */
 
 function goLocal(){
@@ -196,9 +233,15 @@ function goLocal(){
   try {
     localUrls = JSON.parse(PairFilesAndroid.localUrl());
     var html = "";
-    for (var i = 0; i < localUrls.length; i++) html += "<div>" + esc(localUrls[i]) + "</div>";
+    for (var i = 0; i < localUrls.length; i++){
+      html += '<div class="urlbox"><span class="u">' + esc(localUrls[i]) +
+              '</span><button class="copybtn" onclick="copyUrl(' + i + ')">Копировать</button></div>';
+    }
     document.getElementById("lurls").innerHTML = html;
-  } catch(e){ localUrls = []; document.getElementById("lurls").textContent = r; }
+  } catch(e){
+    localUrls = [];
+    document.getElementById("lurls").textContent = r;
+  }
   show("vSession");
 }
 
@@ -210,7 +253,7 @@ function stopLocal(){
   if (hasBridge) PairFilesAndroid.stopLocal();
   localUrls = [];
   document.getElementById("lcode").textContent = "····";
-  document.getElementById("lurls").textContent = "";
+  document.getElementById("lurls").innerHTML = "";
   show("vHome");
 }
 

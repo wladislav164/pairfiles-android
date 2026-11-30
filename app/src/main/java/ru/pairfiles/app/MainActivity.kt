@@ -91,12 +91,14 @@ class MainActivity : AppCompatActivity() {
         }
 
         webView.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            mediaPlaybackRequiresUserGesture = false
-            loadWithOverviewMode = true
-            useWideViewPort = true
-        }
+    javaScriptEnabled = true
+    domStorageEnabled = true
+    mediaPlaybackRequiresUserGesture = false
+    /* FIX: useWideViewPort и loadWithOverviewMode убраны — они вызывали
+       случайный масштаб и обрезание текста слева */
+    textZoom = 100
+}
+
         CookieManager.getInstance().setAcceptCookie(true)
 
         webView.webViewClient = object : WebViewClient() {

@@ -91,13 +91,13 @@ class MainActivity : AppCompatActivity() {
         }
 
         webView.settings.apply {
-    javaScriptEnabled = true
-    domStorageEnabled = true
-    mediaPlaybackRequiresUserGesture = false
-    /* FIX: useWideViewPort и loadWithOverviewMode убраны — они вызывали
-       случайный масштаб и обрезание текста слева */
-    textZoom = 100
-}
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            /* FIX: useWideViewPort и loadWithOverviewMode убраны — они вызывали
+               случайный масштаб и обрезание текста слева */
+            textZoom = 100
+        }
 
         CookieManager.getInstance().setAcceptCookie(true)
 
@@ -122,6 +122,21 @@ class MainActivity : AppCompatActivity() {
         webView.addJavascriptInterface(Bridge(), "PairFilesAndroid")
 
         webView.webChromeClient = object : WebChromeClient() {
+
+            /* FIX: WebView по умолчанию отклоняет запросы на чтение буфера —
+               сайт показывает «Браузер не дал доступ к буферу». Выдаём
+               разрешение явно: только clipboard, без лишнего */
+            override fun onPermissionRequest(request: android.webkit.PermissionRequest) {
+                runOnUiThread {
+                    val grants = request.resources.filter {
+                        it == android.webkit.PermissionRequest.RESOURCE_CLIPBOARD_READ ||
+                        it == android.webkit.PermissionRequest.RESOURCE_CLIPBOARD_WRITE
+                    }
+                    if (grants.isNotEmpty()) request.grant(grants.toTypedArray())
+                    else request.deny()
+                }
+            }
+
             override fun onShowFileChooser(
                 view: WebView?, callback: ValueCallback<Array<Uri>>, params: FileChooserParams
             ): Boolean {
@@ -374,7 +389,10 @@ class MainActivity : AppCompatActivity() {
                 conn.outputStream.use { it.write(body) }
                 conn.inputStream.bufferedReader().use { it.readText() }
             } catch (e: Exception) {
-                "{\"ok\":false,\"error\":\"Нет сети\"}"
+                /* FIX: вместо заглушки — реальная причина ошибки,
+                   чтобы по тосту сразу видеть: DNS, таймаут, редирект */
+                val detail = e.javaClass.simpleName + (e.message?.let { ": $it" } ?: "")
+                "{\"ok\":false,\"error\":" + JSONObject.quote("Сеть: " + detail.take(120)) + "}"
             }
         }
 

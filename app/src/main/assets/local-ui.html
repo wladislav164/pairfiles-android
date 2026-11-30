@@ -66,12 +66,19 @@ button.saved,.btn.saved{background:transparent; border:1px solid var(--line); co
   border-radius:16px; padding:24px 20px; text-align:center}
 #viewer .audio-wrap .an{margin-bottom:16px; font-size:14px; word-break:break-all}
 #viewer audio{width:100%}
-/* FIX: только крестик, без круглой подложки */
 #viewer .close{position:absolute; top:calc(6px + env(safe-area-inset-top)); right:10px;
   background:none; border:none; color:#fff; font-size:34px; line-height:1;
   width:auto; height:auto; padding:12px; cursor:pointer; z-index:101}
 #viewer .cap{position:absolute; bottom:calc(16px + env(safe-area-inset-bottom)); left:20px; right:20px;
   text-align:center; color:var(--muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+/* заглушка: нет связи с сервером */
+#offline{position:fixed; inset:0; z-index:90; display:none; align-items:center; justify-content:center;
+  background:rgba(15,18,34,.93)}
+.ph{max-width:360px; width:calc(100% - 48px); background:var(--card); border:1px solid var(--line);
+  border-radius:20px; padding:28px 20px; text-align:center; box-shadow:0 20px 50px -20px rgba(0,0,0,.6)}
+.ph-ico{font-size:40px; margin-bottom:10px}
+.ph-t{font-size:16px; font-weight:700; margin-bottom:6px}
+.ph-s{font-size:13px; color:var(--muted); line-height:1.5; margin-bottom:18px}
 .hint{font-size:12px; color:var(--muted); line-height:1.6; margin-top:6px}
 .toast{position:fixed; left:16px; right:16px; bottom:calc(16px + env(safe-area-inset-bottom));
   background:#0b0d1a; color:var(--text); border:1px solid var(--line);
@@ -102,7 +109,7 @@ button.saved,.btn.saved{background:transparent; border:1px solid var(--line); co
         <button class="btn-sm ghost" id="delAllBtn">Удалить все</button>
       </div>
     </div>
-    <div id="files" class="empty">Нажмите «Выбрать файлы», чтобы начать передачу</div>
+    <div id="files" class="empty">Загрузка…</div>
   </div>
 
   <button class="btn-wide ghost" id="stopBtn">Завершить сессию</button>
@@ -121,12 +128,23 @@ button.saved,.btn.saved{background:transparent; border:1px solid var(--line); co
   <div class="cap" id="viewerCap"></div>
 </div>
 
+<!-- заглушка: нет связи с сервером -->
+<div id="offline">
+  <div class="ph">
+    <div class="ph-ico">📡</div>
+    <div class="ph-t">Нет связи с сессией</div>
+    <div class="ph-s">Сервер недоступен — возможно, сессия завершена или Wi-Fi отключился</div>
+    <button class="btn-wide" onclick="retryConn()">Повторить</button>
+    <button class="btn-wide ghost" onclick="goHomeApp()">На главный экран</button>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
 var hasBridge = (typeof PairFilesAndroid !== "undefined");
 var currentList = [];
-var savedIds = {}; /* запоминаем сохранённые: кнопка остаётся «Скачано» после обновления списка */
+var savedIds = {}; /* запоминаем сохранённые: кнопка остаётся «Сохранено» после обновления списка */
 
 var IMG_EXT   = ["jpg","jpeg","png","gif","webp","bmp","svg"];
 var VIDEO_EXT = ["mp4","webm","mkv","3gp","3gpp","m4v"];
@@ -155,7 +173,8 @@ function kindOf(name){
   if (PDF_EXT.indexOf(e) >= 0) return "pdf";
   return "other";
 }
-/* иконка в списке — по типу файла */
+/* иконка в списке — по типу файла; для видео статичная иконка,
+   живые превью дёргаются в WebView */
 function iconFor(name){
   var k = kindOf(name);
   if (k === "img") return "🖼";
@@ -190,9 +209,6 @@ function render(list){
     var thumb;
     if (k === "img"){
       thumb = '<div class="thumb" onclick="openViewer(' + i + ')"><img src="/file/' + f.id + '" alt=""></div>';
-    } else if (k === "video"){
-      thumb = '<div class="thumb" onclick="openViewer(' + i + ')"><video src="/file/' + f.id +
-              '" muted preload="metadata"></video></div>';
     } else {
       thumb = '<div class="thumb" onclick="openViewer(' + i + ')">' + iconFor(f.name) + '</div>';
     }
@@ -200,10 +216,14 @@ function render(list){
     if (hasBridge){
       var isSaved = !!savedIds[f.id];
       acts = '<button class="btn-sm' + (isSaved ? ' saved' : '') + '" id="save-' + f.id +
-             '" onclick="saveIncoming(\'' + f.id + '\')">' + (isSaved ? "Скачано" : "Сохранить") + '</button>' +
+             '" onclick="saveIncoming(\'' + f.id + '\')">' + (isSaved ? "Сохранено" : "Сохранить") + '</button>' +
              '<button class="btn-sm ghost" onclick="removeF(\'' + f.id + '\')">×</button>';
     } else {
-      acts = '<a class="btn btn-sm" href="/file/' + f.id + '" download="' + esc(f.name) + '">Скачать</a>' +
+      /* FIX: в обычном браузере момент окончания скачивания не поймать —
+         помечаем «Сохранено» сразу по нажатию */
+      acts = '<a class="btn btn-sm' + (savedIds[f.id] ? ' saved' : '') + '" href="/file/' + f.id +
+             '" download="' + esc(f.name) + '" onclick="markSaved(\'' + f.id + '\', this)">' +
+             (savedIds[f.id] ? "Сохранено" : "Скачать") + '</a>' +
              '<button class="btn-sm ghost" onclick="removeF(\'' + f.id + '\')">×</button>';
     }
     html += '<div class="row">' + thumb +
@@ -214,6 +234,15 @@ function render(list){
   }
   el.innerHTML = html;
   el.className = "";
+}
+
+function markSaved(id, btn){
+  savedIds[id] = true;
+  if (btn){
+    btn.classList.remove("btn");
+    btn.classList.add("saved");
+    btn.textContent = "Сохранено";
+  }
 }
 
 /* ---------- предпросмотр: картинки, видео, аудио, PDF ---------- */
@@ -258,18 +287,40 @@ function openViewer(i){
   document.getElementById("viewer").classList.add("show");
 }
 function closeViewer(){
-  /* FIX: останавливаем воспроизведение — иначе видео/аудио продолжают играть в фоне */
   hideViewerPanes();
   document.getElementById("viewer").classList.remove("show");
 }
 
-/* ---------- список, загрузка, сохранение ---------- */
+/* ---------- список и состояние связи ---------- */
 
+var failCount = 0;
 function refresh(){
-  fetch("/list", {cache: "no-store"}).then(function(r){ return r.json(); }).then(render).catch(function(){});
+  fetch("/list", {cache: "no-store"}).then(function(r){ return r.json(); }).then(function(list){
+    failCount = 0;
+    document.getElementById("offline").style.display = "none";
+    render(list);
+  }).catch(function(){
+    failCount++;
+    /* две подряд неудачи — показываем заглушку, чтобы не мигала при микросбоях */
+    if (failCount >= 2) document.getElementById("offline").style.display = "flex";
+  });
 }
 setInterval(refresh, 2000);
 refresh();
+
+function retryConn(){
+  failCount = 0;
+  document.getElementById("offline").style.display = "none";
+  refresh();
+}
+function goHomeApp(){
+  if (hasBridge){
+    PairFilesAndroid.stopLocal();
+    PairFilesAndroid.goHome();
+  }
+}
+
+/* ---------- загрузка файлов ---------- */
 
 var browserInput = document.createElement("input");
 browserInput.type = "file";
@@ -328,7 +379,7 @@ window.onPairFilesSaved = function(id, status){
 
 function saveIncoming(id){
   if (!hasBridge) return;
-  if (savedIds[id]) return; /* уже скачано — повторно не качаем */
+  if (savedIds[id]) return; /* уже сохранено — повторно не качаем */
   var r = PairFilesAndroid.saveIncoming(id);
   if (r === "ERR") toast("Не удалось сохранить файл");
   else if (r === "started"){ var b = document.getElementById("save-" + id); if (b) b.textContent = "…"; }
@@ -356,7 +407,7 @@ document.getElementById("delAllBtn").onclick = function(){
 };
 
 /* возврат на главный экран через мост — переход на file:// из
-   страницы блокируется настройками WebView (allowFileAccess=false) */
+   страницы блокируется настройками WebView */
 document.getElementById("stopBtn").onclick = function(){
   if (!hasBridge){
     toast("Сессия запущена на телефоне — заверши её там");

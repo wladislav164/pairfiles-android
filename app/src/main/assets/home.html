@@ -5,206 +5,157 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>PairFiles</title>
 <style>
-/* токены и база — как на pairfiles.ru */
 :root{
-  --accent:#4f6ef7; --accent-dark:#3b55d9; --danger:#e5484d;
+  --accent:#4f6ef7; --accent-dark:#3b55d9;
   --bg:#0f1222; --card:#1a1f35; --card2:#222845; --text:#eef1ff; --muted:#9aa3c7;
   --line:#2e3557; --ok:#34c98e;
 }
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{min-height:100%}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
 body{
-  margin:0; font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif;
+  font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif; color:var(--text);
   background:radial-gradient(1200px 600px at 80% -10%, #2b3a8f55, transparent),
              radial-gradient(900px 500px at -10% 110%, #6d28d955, transparent), var(--bg);
-  color:var(--text); display:flex; flex-direction:column; min-height:100vh;
+  background-attachment:fixed;
+  display:flex; align-items:center; justify-content:center;
+  overflow-x:hidden;
 }
-header{
-  padding:calc(12px + env(safe-area-inset-top)) 24px 14px;
-  display:flex; align-items:center; gap:12px;
-  border-bottom:1px solid var(--line);
+/* статус сети — маленький пилот в углу, как у приложений */
+#net{
+  position:fixed; top:calc(10px + env(safe-area-inset-top)); right:14px;
+  background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.08);
+  color:var(--muted); padding:5px 12px; border-radius:999px;
+  font-size:11px; font-weight:600; white-space:nowrap; z-index:10;
 }
-/* логотип сайта: градиентный квадрат с иконкой */
+#net.on{color:var(--ok); border-color:rgba(52,201,142,.45)}
+#net.warn{color:#fbbf24; border-color:rgba(245,158,11,.45)}
+
+.stage{width:100%; max-width:420px; padding:32px 24px; text-align:center}
+.view{display:none}
+.view.show{display:block}
+
+/* логотип — как на сайте, но крупнее и по центру: лицо приложения */
 .logo{
-  width:36px; height:36px; border-radius:10px; flex:none;
+  width:84px; height:84px; margin:0 auto 18px; border-radius:22px;
   background:linear-gradient(135deg, var(--accent), #9333ea);
-  display:flex; align-items:center; justify-content:center; font-size:18px;
+  display:flex; align-items:center; justify-content:center; font-size:40px;
+  box-shadow:0 12px 40px rgba(79,110,247,.35);
 }
-.brand{font-weight:800; font-size:20px; letter-spacing:.3px}
-.brand span{color:var(--accent)}
-.tagline{color:var(--muted); font-size:13px}
-main{flex:1; width:100%; max-width:680px; margin:0 auto; padding:24px 16px 40px}
-section{
+h1{font-size:24px; font-weight:800; letter-spacing:-.3px; margin-bottom:6px}
+h1 span{color:var(--accent)}
+.tag{color:var(--muted); font-size:14px; line-height:1.5; margin-bottom:28px}
+
+/* две кнопки-карточки, как режимы в LocalSend */
+.modes{display:flex; flex-direction:column; gap:12px}
+.mode{
+  display:flex; align-items:center; gap:14px; text-align:left;
+  font:inherit; color:#fff; cursor:pointer; user-select:none;
+  border:0; border-radius:18px; padding:16px 18px; width:100%;
+  background:linear-gradient(135deg, var(--accent), var(--accent-dark));
+  box-shadow:0 6px 24px rgba(79,110,247,.30);
+  transition:transform .1s, opacity .15s;
+}
+.mode:active{transform:scale(.98); opacity:.9}
+.mode .mico{
+  width:46px; height:46px; border-radius:13px; flex:none;
+  background:rgba(255,255,255,.16);
+  display:flex; align-items:center; justify-content:center; font-size:22px;
+}
+.mode .mtx{flex:1; min-width:0}
+.mode .mt{font-size:17px; font-weight:700}
+.mode .ms{font-size:13px; opacity:.85; margin-top:2px}
+.mode.ghost{
+  background:var(--card2); border:1px solid var(--line); color:var(--text);
+  box-shadow:none;
+}
+.mode:disabled{opacity:.4; cursor:default; transform:none}
+
+.warn{
+  background:rgba(245,158,11,.12); border:1px solid #f59e0b55; color:#fbbf24;
+  border-radius:14px; padding:12px 16px; font-size:13px; line-height:1.5; margin-top:16px;
+}
+
+/* панель активной локальной сессии */
+.session-card{
   background:var(--card); border:1px solid var(--line); border-radius:20px;
   padding:24px 20px; box-shadow:0 20px 50px -20px rgba(0,0,0,.6);
-  margin-bottom:14px;
 }
-h1{margin:6px 0 10px; font-size:26px; line-height:1.25}
-h2{margin:0 0 12px; font-size:20px}
-.lead{color:var(--muted); margin:0 0 20px; line-height:1.5}
-button{
-  font:inherit; border:0; border-radius:12px; padding:13px 22px; cursor:pointer;
-  background:linear-gradient(135deg, var(--accent), var(--accent-dark));
-  color:#fff; font-weight:600; transition:transform .1s, opacity .2s; width:100%;
-}
-button:hover{opacity:.92} button:active{transform:scale(.97)}
-button:disabled{opacity:.5; cursor:default}
-button.ghost{background:var(--card2); color:var(--text); border:1px solid var(--line)}
-button.danger{background:linear-gradient(135deg, #f0555a, #c62a33)}
-.btn-row{display:flex; flex-direction:column; gap:12px}
-.divider{margin:18px 0; display:flex; align-items:center; gap:14px; color:var(--muted); font-size:13px}
-.divider::before,.divider::after{content:''; flex:1; height:1px; background:var(--line)}
-input{
-  font:inherit; padding:12px 14px; border:1px solid var(--line); border-radius:12px;
-  width:190px; max-width:55vw; text-align:center; font-size:22px; letter-spacing:8px;
-  background:var(--card2); color:var(--text); outline:none; transition:border-color .2s;
-}
-input:focus{border-color:var(--accent)}
-.join-row{display:flex; gap:10px; justify-content:center; flex-wrap:wrap; align-items:center}
-.join-row button{width:auto; padding:13px 24px}
-.error{color:#ff8a8f; font-size:14px; min-height:20px; margin-top:12px}
-.muted{color:var(--muted); font-size:14px}
-.hint{color:var(--muted); font-size:12px; line-height:1.5; margin-top:14px}
-.banner{
-  background:rgba(245,158,11,.12); border:1px solid #f59e0b55; color:#fbbf24;
-  border-radius:14px; padding:12px 16px; margin-top:12px; line-height:1.4; font-size:13px;
-}
-
-/* тост — как на сайте, снизу справа */
-.toast{
-  position:fixed; right:16px; bottom:calc(16px + env(safe-area-inset-bottom));
-  background:#0b0d1a; color:var(--text);
-  border:1px solid var(--line); padding:12px 18px; border-radius:12px;
-  opacity:0; transition:opacity .3s; pointer-events:none; max-width:320px; font-size:14px;
-  z-index:99;
-}
-.toast.show{opacity:.97}
-
-/* индикатор сети — как чип на сайте */
-.net-chip{
-  margin-left:auto; background:var(--card2); border:1px solid var(--line);
-  color:var(--muted); padding:5px 12px; border-radius:999px;
-  font-size:12px; font-weight:600; white-space:nowrap;
-}
-.net-chip.on{color:var(--ok); border-color:var(--ok)}
-
-/* ---------- устройства в сети: как near-card на сайте ---------- */
-.near-title{font-size:12px; font-weight:600; color:#7c86a2; margin:4px 2px 10px;
-  text-transform:uppercase; letter-spacing:.5px}
-#nearby{display:flex; flex-direction:column; gap:10px}
-.near-card{
-  display:flex; align-items:center; gap:14px; width:100%; text-align:left;
-  border:1px solid rgba(255,255,255,.08); border-radius:16px; padding:14px 16px; cursor:pointer;
-  background:linear-gradient(135deg, #1e2740, #161d2e);
-  box-shadow:0 2px 8px rgba(0,0,0,.35);
-  transition:transform .15s ease, box-shadow .15s ease, border-color .15s ease;
-  font:inherit; color:var(--text);
-}
-.near-card:hover{transform:translateY(-1px); border-color:rgba(140,158,255,.55);
-  box-shadow:0 8px 22px rgba(79,110,247,.28)}
-.near-card:active{transform:translateY(0)}
-.near-card.pending{opacity:.55; pointer-events:none}
-.near-icon{width:44px; height:44px; border-radius:12px; flex:none;
-  display:flex; align-items:center; justify-content:center; font-size:22px;
-  background:linear-gradient(135deg, rgba(79,110,247,.30), rgba(124,92,255,.30));
-  box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
-.near-name{flex:1; min-width:0; font-weight:600; color:#eef1fa;
-  overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
-.near-act{color:#8ea2ff; font-weight:600; font-size:14px; flex:none}
-.empty-net{
-  border:1px dashed var(--line); border-radius:16px; padding:24px 18px;
-  text-align:center; color:var(--muted); font-size:13px; line-height:1.6;
-}
-/* приглашения — карточка с зелёным акцентом и двумя кнопками */
-.invite{
-  display:flex; align-items:center; gap:14px;
-  border:1px solid rgba(52,201,142,.45); border-radius:16px; padding:14px 16px;
-  background:linear-gradient(135deg, #1e2740, #161d2e);
-  box-shadow:0 2px 8px rgba(0,0,0,.35);
-}
-.invite .near-icon{background:linear-gradient(135deg, rgba(52,201,142,.25), rgba(79,110,247,.25))}
-.invite .near-name small{display:block; color:var(--muted); font-weight:500; font-size:12px; margin-top:2px}
-.invite .acts{display:flex; gap:8px; flex:none}
-.invite .acts button{width:auto; padding:10px 16px; font-size:13px}
-.invite .acts button.decl{background:var(--card2); color:var(--muted); border:1px solid var(--line)}
-
-/* код локальной сессии — как code-big на сайте */
-.code-mid{
-  font-size:34px; letter-spacing:10px; font-weight:800; text-align:center;
-  margin:14px 0; padding:14px 10px; border-radius:16px;
+.code-big{
+  font-size:44px; letter-spacing:12px; font-weight:800; text-align:center;
+  margin:16px 0; padding:16px 8px; border-radius:16px;
   background:var(--card2); border:1px dashed var(--accent); color:var(--accent);
 }
-.purls{font-size:12px; color:var(--muted); word-break:break-all; margin-bottom:12px; line-height:1.6}
-section .btn-sm{width:auto; padding:10px 16px; font-size:14px}
-section .btn-sm + .btn-sm{margin-top:10px}
+.purls{font-size:12px; color:var(--muted); word-break:break-all; line-height:1.7; margin-bottom:18px}
+.btn{display:block; width:100%; font:inherit; border:0; border-radius:14px; padding:15px 20px;
+  font-size:15px; font-weight:700; cursor:pointer; user-select:none; color:#fff;
+  background:linear-gradient(135deg, var(--accent), var(--accent-dark));
+  box-shadow:0 6px 24px rgba(79,110,247,.30); transition:transform .1s, opacity .15s}
+.btn:active{transform:scale(.98); opacity:.9}
+.btn.ghost{background:var(--card2); border:1px solid var(--line); color:var(--text); box-shadow:none}
+.btn + .btn{margin-top:10px}
+.hint{font-size:12px; color:var(--muted); line-height:1.6; margin-top:16px}
+.stitle{font-size:12px; font-weight:700; color:#7c86a2; text-transform:uppercase; letter-spacing:.8px; margin-bottom:6px}
 
-/* недавние коды — чипы */
-.chips{display:flex; flex-wrap:wrap; gap:8px}
-.chip{
-  background:var(--card2); border:1px solid var(--line); color:var(--text);
-  border-radius:999px; padding:10px 16px; font-size:14px; font-weight:600;
-  cursor:pointer; transition:transform .08s;
+.toast{
+  position:fixed; left:16px; right:16px; bottom:calc(16px + env(safe-area-inset-bottom));
+  background:#0b0d1a; color:var(--text); border:1px solid var(--line);
+  padding:13px 18px; border-radius:12px; font-size:14px; text-align:center;
+  opacity:0; transition:opacity .3s; pointer-events:none; z-index:99;
 }
-.chip:active{transform:scale(.95)}
-.hidden{display:none !important}
+.toast.show{opacity:.97}
 </style>
 </head>
 <body>
-<header>
-  <div class="logo">📄</div>
-  <div class="brand">Pair<span>Files</span></div>
-  <div class="tagline">передача файлов</div>
-  <div class="net-chip" id="net">…</div>
-</header>
-<main>
-  <h1>Перекинь файлы<br>в пару касаний</h1>
-  <p class="lead">Без регистрации и облаков. Файлы идут напрямую между устройствами.</p>
+<div id="net">…</div>
 
-  <div class="btn-row">
-    <button id="btnOnline" onclick="goCreate()">Онлайн режим</button>
-    <button id="btnLocal" class="ghost" onclick="goLocal()">Локальный режим</button>
-  </div>
-  <div class="banner" id="localWarn" style="display:none">
-    Локальный режим работает только в одной Wi-Fi-сети — подключитесь к Wi-Fi, чтобы передавать файлы напрямую.
-  </div>
+<div class="stage">
+  <!-- главный экран -->
+  <div class="view show" id="vHome">
+    <div class="logo">📄</div>
+    <h1>Pair<span>Files</span></h1>
+    <p class="tag">Перекинь файлы в пару касаний —<br>напрямую между устройствами</p>
 
-  <div class="near-title" style="margin-top:26px">Устройства в сети</div>
-  <div id="nearby"><div class="empty-net">…</div></div>
-
-  <section style="margin-top:18px">
-    <h2 style="font-size:16px">Уже есть код?</h2>
-    <div class="join-row">
-      <input id="code" maxlength="5" inputmode="numeric" pattern="[0-9]*" placeholder="0000" autocomplete="off">
-      <button onclick="goJoin()">Войти</button>
+    <div class="modes">
+      <button class="mode" id="btnLocal" onclick="goLocal()">
+        <div class="mico">📶</div>
+        <div class="mtx">
+          <div class="mt">Локальное подключение</div>
+          <div class="ms">Файлы напрямую по Wi-Fi, без интернета</div>
+        </div>
+      </button>
+      <button class="mode ghost" onclick="goOnline()">
+        <div class="mico">🌐</div>
+        <div class="mtx">
+          <div class="mt">Онлайн подключение</div>
+          <div class="ms">Через сервер pairfiles.ru из любой сети</div>
+        </div>
+      </button>
     </div>
-    <div class="error" id="err"></div>
-  </section>
 
-  <section id="localPanel" class="hidden">
-    <h2 style="font-size:16px">Локальная сессия активна</h2>
-    <div class="code-mid" id="lcode"></div>
-    <div class="purls" id="lurls"></div>
-    <button class="btn-sm" onclick="openLocal()">Открыть локальную страницу</button>
-    <button class="btn-sm ghost" onclick="stopLocal()">Завершить сессию</button>
-    <div class="hint">Открой один из адресов на втором устройстве в той же Wi-Fi-сети.</div>
-  </section>
-
-  <div id="recentBox" class="hidden" style="margin-top:4px">
-    <div class="near-title">Последние сессии</div>
-    <div class="chips" id="chips"></div>
+    <div class="warn" id="warn" style="display:none">
+      Локальное подключение работает в одной Wi-Fi-сети — подключитесь к Wi-Fi, чтобы передавать файлы напрямую.
+    </div>
   </div>
 
-  <footer class="hint" style="text-align:center;margin-top:24px">
-    Передача идёт напрямую между устройствами — файлы не хранятся на сервере.
-  </footer>
-</main>
+  <!-- активная локальная сессия -->
+  <div class="view" id="vSession">
+    <div class="session-card">
+      <div class="stitle">Сессия активна · введите код на втором устройстве</div>
+      <div class="code-big" id="lcode">····</div>
+      <div class="stitle">Или откройте адрес</div>
+      <div class="purls" id="lurls"></div>
+      <button class="btn" onclick="openLocal()">Открыть локальную страницу</button>
+      <button class="btn ghost" onclick="stopLocal()">Завершить сессию</button>
+      <div class="hint">Второе устройство должно быть в той же Wi-Fi-сети. Файлы не хранятся на сервере и передаются напрямую.</div>
+    </div>
+  </div>
+</div>
 
 <div class="toast" id="toast"></div>
 
 <script>
-var SITE = "https://pairfiles.ru/index.html";
+var SITE = "https://pairfiles.ru/";
 var hasBridge = (typeof PairFilesAndroid !== "undefined");
-var net = "wifi", did = null, myLabel = "Устройство";
 
 function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
 
@@ -216,119 +167,40 @@ function toast(msg){
   clearTimeout(toastTimer);
   toastTimer = setTimeout(function(){ t.classList.remove("show"); }, 2600);
 }
-
-function callApi(action, params){
-  var raw = PairFilesAndroid.apiPost(action, JSON.stringify(params || {}));
-  try { return JSON.parse(raw); } catch(e){ return {ok:false, error:"Нет ответа сервера"}; }
+function show(id){
+  var vs = document.querySelectorAll(".view");
+  for (var i = 0; i < vs.length; i++) vs[i].classList.remove("show");
+  document.getElementById(id).classList.add("show");
 }
 
-/* ---------- сеть и режимы ---------- */
-
-function badge(t){
-  var el = document.getElementById("net");
-  el.textContent = t === "wifi" ? "Wi-Fi" : (t === "cell" ? "Мобильный интернет" : "Нет сети");
-  el.className = "net-chip" + (t === "none" ? "" : " on");
-}
+/* ---------- сеть ---------- */
 
 function updNet(){
-  net = hasBridge ? PairFilesAndroid.netType() : "wifi";
-  badge(net);
-  var isWifi = net === "wifi";
-  document.getElementById("btnLocal").disabled = !isWifi;
-  document.getElementById("localWarn").style.display = isWifi ? "none" : "block";
-  if (isWifi && hasBridge) pollNearby(); else showEmpty(isWifi);
+  var t = hasBridge ? PairFilesAndroid.netType() : "wifi";
+  var el = document.getElementById("net");
+  el.textContent = t === "wifi" ? "Wi-Fi" : (t === "cell" ? "Мобильный интернет" : "Нет сети");
+  el.className = (t === "wifi" ? "on" : t === "cell" ? "warn" : "");
+  var isWifi = t === "wifi";
+  document.getElementById("btnLocal").disabled = hasBridge && !isWifi;
+  document.getElementById("warn").style.display = (hasBridge && !isWifi) ? "block" : "none";
 }
 
-function showEmpty(isWifi){
-  var box = document.getElementById("nearby");
-  box.innerHTML = '<div class="empty-net">' + (isWifi
-    ? 'Устройства не найдены. Открой приложение или сайт pairfiles.ru на втором устройстве — оно появится здесь.'
-    : 'Подключитесь к Wi-Fi, чтобы видеть устройства рядом.') + '</div>';
-}
-
-/* ---------- устройства в одной сети ---------- */
-
-function pollNearby(){
-  if (!hasBridge) return;
-  if (!did) { did = PairFilesAndroid.deviceId(); myLabel = PairFilesAndroid.label(); }
-  var d = callApi("announce", {did: did, label: myLabel, type: "phone"});
-  if (!d.ok) return;
-  renderNearby(d.devices || [], d.invites || []);
-}
-
-function renderNearby(devices, invites){
-  var box = document.getElementById("nearby");
-  var h = "";
-  for (var i = 0; i < invites.length; i++){
-    h += '<div class="invite">' +
-         '<div class="near-icon">🔔</div>' +
-         '<div class="near-name">Приглашение от «' + esc(invites[i].label) + '»' +
-         '<small>сессия ' + esc(invites[i].code) + '</small></div>' +
-         '<div class="acts">' +
-         '<button class="btn-sm" onclick="joinInvite(\'' + invites[i].code + '\')">Войти</button>' +
-         '<button class="btn-sm decl" onclick="declineInvite(\'' + esc(invites[i].label) + '\')">✕</button>' +
-         '</div></div>';
-  }
-  if (!devices.length && !invites.length){
-    if (!h) showEmpty(true);
-    box.innerHTML = h || box.innerHTML;
-    if (h) box.innerHTML = h;
-    return;
-  }
-  for (var j = 0; j < devices.length; j++){
-    var d = devices[j];
-    var ico = d.type === "phone" ? "📱" : "💻";
-    h += '<div class="near-card" onclick="inviteDev(\'' + d.did + '\')">' +
-         '<div class="near-icon">' + ico + '</div>' +
-         '<div class="near-name">' + esc(d.label) + '</div>' +
-         '<div class="near-act">Поделиться →</div></div>';
-  }
-  box.innerHTML = h;
-}
-
-function inviteDev(target){
-  if (!did) { did = PairFilesAndroid.deviceId(); myLabel = PairFilesAndroid.label(); }
-  toast("Отправляем приглашение…");
-  var d = callApi("invite", {did: did, target: target, label: myLabel, type: "phone"});
-  if (d.ok) location.href = SITE + "?code=" + d.code + "&token=" + d.token;
-  else toast(d.error || "Не удалось пригласить устройство");
-}
-
-function joinInvite(code){
-  var d = callApi("join", {code: code, device: myLabel || "Устройство"});
-  if (d.ok) location.href = SITE + "?code=" + d.code + "&token=" + d.token;
-  else toast(d.error || "Не удалось подключиться");
-}
-
-function declineInvite(label){
-  if (did) callApi("decline", {did: did});
-  toast("Приглашение отклонено");
-}
-
-/* ---------- онлайн / локальный ---------- */
-
-function goCreate(){
-  if (!hasBridge){ location.href = SITE + "?auto=create"; return; }
-  if (!did) { did = PairFilesAndroid.deviceId(); myLabel = PairFilesAndroid.label(); }
-  var d = callApi("create", {device: myLabel});
-  if (d.ok) location.href = SITE + "?code=" + d.code + "&token=" + d.token;
-  else toast(d.error || "Не удалось создать сессию");
-}
+/* ---------- локальный режим ---------- */
 
 function goLocal(){
-  if (document.getElementById("btnLocal").disabled) return;
-  document.getElementById("err").textContent = "";
+  if (!hasBridge){ toast("Локальный режим доступен только в приложении"); return; }
+  if (document.getElementById("btnLocal").disabled){ updNet(); return; }
   var r = PairFilesAndroid.startLocal();
   if (r === "ERR" || !r){ toast("Не удалось запустить сервер"); return; }
   var m = r.match(/[?&]k=(\d{4})/);
-  document.getElementById("lcode").textContent = m ? ("код " + m[1]) : "";
+  document.getElementById("lcode").textContent = m ? m[1] : "····";
   try {
     var arr = JSON.parse(PairFilesAndroid.localUrl());
     var html = "";
     for (var i = 0; i < arr.length; i++) html += "<div>" + esc(arr[i]) + "</div>";
     document.getElementById("lurls").innerHTML = html;
   } catch(e){ document.getElementById("lurls").textContent = r; }
-  document.getElementById("localPanel").classList.remove("hidden");
+  show("vSession");
 }
 
 function openLocal(){
@@ -339,47 +211,15 @@ function openLocal(){
 
 function stopLocal(){
   if (hasBridge) PairFilesAndroid.stopLocal();
-  document.getElementById("localPanel").classList.add("hidden");
+  show("vHome");
 }
 
-/* ---------- вход по коду ---------- */
+/* ---------- онлайн-режим: просто открываем сайт ---------- */
 
-function goJoin(){
-  var v = document.getElementById("code").value.trim();
-  if (!/^\d{4,5}$/.test(v)){ document.getElementById("err").textContent = "Введите 4 или 5 цифр"; return; }
-  remember(v);
-  location.href = SITE + "?code=" + v + "&auto=join";
-}
-
-function remember(code){
-  try {
-    var list = JSON.parse(localStorage.getItem("pf-recent") || "[]");
-    list = list.filter(function(c){ return c !== code; });
-    list.unshift(code);
-    if (list.length > 5) list = list.slice(0, 5);
-    localStorage.setItem("pf-recent", JSON.stringify(list));
-    renderRecent();
-  } catch(e){}
-}
-function renderRecent(){
-  var list;
-  try { list = JSON.parse(localStorage.getItem("pf-recent") || "[]"); } catch(e){ list = []; }
-  var box = document.getElementById("recentBox"), chips = document.getElementById("chips");
-  if (!list.length){ box.classList.add("hidden"); return; }
-  var html = "";
-  for (var i = 0; i < list.length; i++) html += '<div class="chip" data-c="' + esc(list[i]) + '">' + esc(list[i]) + '</div>';
-  chips.innerHTML = html;
-  box.classList.remove("hidden");
-}
-document.getElementById("chips").addEventListener("click", function(e){
-  var c = e.target.getAttribute && e.target.getAttribute("data-c");
-  if (c){ document.getElementById("code").value = c; goJoin(); }
-});
-renderRecent();
+function goOnline(){ location.href = SITE; }
 
 updNet();
 setInterval(updNet, 3000);
-if (hasBridge) setInterval(pollNearby, 6000);
 document.addEventListener("visibilitychange", function(){
   if (document.visibilityState === "visible") updNet();
 });

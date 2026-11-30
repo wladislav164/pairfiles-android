@@ -231,8 +231,10 @@ public class LocalServer {
             Notification.Builder b = android.os.Build.VERSION.SDK_INT >= 26
                     ? new Notification.Builder(ctx, CHANNEL_ID)
                     : new Notification.Builder(ctx);
-            int icon = ctx.getApplicationInfo().icon;
-            Notification n = b.setSmallIcon(icon > 0 ? icon : android.R.mipmap.sym_def_app_icon)
+            /* FIX: маленькая иконка уведомления — белый силуэт документа
+               (ic_notification), а не иконка приложения: систему нужен
+               белый вектор, цветную иконку она превращает в квадрат */
+            Notification n = b.setSmallIcon(R.drawable.ic_notification)
                     .setContentTitle("PairFiles: получен файл")
                     .setContentText(fileName)
                     .setAutoCancel(true)
@@ -325,8 +327,7 @@ public class LocalServer {
                     return;
                 }
                 if (path.startsWith("/file/")) {
-                    /* FIX: файл раньше отдавался без проверки кода — теперь
-                       доступен только авторизованным (cookie pfk) */
+                    /* файл доступен только авторизованным (cookie pfk) */
                     if (!authed) { sendText(sock, 401, "application/json", "{\"ok\":false,\"error\":\"unauthorized\"}", null, method); return; }
                     serveFile(sock, headers, path.substring("/file/".length()));
                     return;

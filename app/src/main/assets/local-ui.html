@@ -39,6 +39,8 @@ button,.btn{font:inherit; border:0; border-radius:12px; padding:13px 22px; curso
   transition:transform .1s, opacity .2s}
 button:active,.btn:active{transform:scale(.97)}
 button.ghost,.btn.ghost{background:var(--card2); border:1px solid var(--line); color:var(--text)}
+/* сохранённый файл — кнопка становится чёрно-белой (без градиента) */
+button.saved,.btn.saved{background:transparent; border:1px solid var(--line); color:var(--muted); cursor:default}
 .btn-wide{display:block; width:100%}
 .btn-wide + .btn-wide{margin-top:10px}
 .btn-sm{width:auto; padding:8px 14px; font-size:13px}
@@ -55,12 +57,19 @@ button.ghost,.btn.ghost{background:var(--card2); border:1px solid var(--line); c
 .fsize{color:var(--muted); font-size:12px; margin-top:2px}
 .facts{display:flex; gap:8px; flex-shrink:0; align-items:center}
 .empty{color:var(--muted); font-size:14px; padding:4px 0}
-#viewer{position:fixed; inset:0; background:rgba(0,0,0,.92); z-index:100; display:none; align-items:center; justify-content:center; padding:20px}
+#viewer{position:fixed; inset:0; background:rgba(0,0,0,.94); z-index:100; display:none; align-items:center; justify-content:center; padding:20px}
 #viewer.show{display:flex}
 #viewer img{max-width:100%; max-height:100%; object-fit:contain; border-radius:8px}
-#viewer .close{position:absolute; top:calc(12px + env(safe-area-inset-top)); right:16px;
-  background:var(--card2); border:1px solid var(--line); color:var(--text);
-  border-radius:999px; width:40px; height:40px; font-size:18px; line-height:1}
+#viewer video{max-width:100%; max-height:100%; width:auto; height:auto; border-radius:8px; background:#000}
+#viewer iframe{width:100%; height:100%; border:0; border-radius:8px; background:#fff}
+#viewer .audio-wrap{max-width:520px; width:100%; background:var(--card); border:1px solid var(--line);
+  border-radius:16px; padding:24px 20px; text-align:center}
+#viewer .audio-wrap .an{margin-bottom:16px; font-size:14px; word-break:break-all}
+#viewer audio{width:100%}
+/* FIX: только крестик, без круглой подложки */
+#viewer .close{position:absolute; top:calc(6px + env(safe-area-inset-top)); right:10px;
+  background:none; border:none; color:#fff; font-size:34px; line-height:1;
+  width:auto; height:auto; padding:12px; cursor:pointer; z-index:101}
 #viewer .cap{position:absolute; bottom:calc(16px + env(safe-area-inset-bottom)); left:20px; right:20px;
   text-align:center; color:var(--muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .hint{font-size:12px; color:var(--muted); line-height:1.6; margin-top:6px}
@@ -81,7 +90,6 @@ button.ghost,.btn.ghost{background:var(--card2); border:1px solid var(--line); c
 <main>
   <div class="card">
     <button class="btn-wide" id="pickBtn">Выбрать файлы</button>
-    <button class="btn-wide ghost" id="pickFolderBtn">Выбрать папку</button>
     <div id="plabel">Загрузка…</div>
     <div id="bar"><i></i></div>
   </div>
@@ -104,6 +112,12 @@ button.ghost,.btn.ghost{background:var(--card2); border:1px solid var(--line); c
 <div id="viewer">
   <button class="close" onclick="closeViewer()">✕</button>
   <img id="viewerImg" alt="">
+  <video id="viewerVideo" controls playsinline style="display:none"></video>
+  <div id="viewerAudio" class="audio-wrap" style="display:none">
+    <div class="an" id="viewerAudioName"></div>
+    <audio id="viewerAudioEl" controls></audio>
+  </div>
+  <iframe id="viewerPdf" style="display:none"></iframe>
   <div class="cap" id="viewerCap"></div>
 </div>
 
@@ -112,7 +126,12 @@ button.ghost,.btn.ghost{background:var(--card2); border:1px solid var(--line); c
 <script>
 var hasBridge = (typeof PairFilesAndroid !== "undefined");
 var currentList = [];
-var IMG_EXT = ["jpg","jpeg","png","gif","webp","bmp","svg"];
+var savedIds = {}; /* запоминаем сохранённые: кнопка остаётся «Скачано» после обновления списка */
+
+var IMG_EXT   = ["jpg","jpeg","png","gif","webp","bmp","svg"];
+var VIDEO_EXT = ["mp4","webm","mkv","3gp","3gpp","m4v"];
+var AUDIO_EXT = ["mp3","wav","ogg","oga","flac","m4a","aac","opus","mid","amr"];
+var PDF_EXT   = ["pdf"];
 
 function fmt(n){
   if (n < 0) return "—";
@@ -128,7 +147,23 @@ function extOf(name){
   var p = String(name).split(".");
   return p.length > 1 ? p.pop().toLowerCase() : "";
 }
-function isImage(name){ return IMG_EXT.indexOf(extOf(name)) >= 0; }
+function kindOf(name){
+  var e = extOf(name);
+  if (IMG_EXT.indexOf(e) >= 0) return "img";
+  if (VIDEO_EXT.indexOf(e) >= 0) return "video";
+  if (AUDIO_EXT.indexOf(e) >= 0) return "audio";
+  if (PDF_EXT.indexOf(e) >= 0) return "pdf";
+  return "other";
+}
+/* иконка в списке — по типу файла */
+function iconFor(name){
+  var k = kindOf(name);
+  if (k === "img") return "🖼";
+  if (k === "video") return "🎬";
+  if (k === "audio") return "🎵";
+  if (k === "pdf") return "📕";
+  return "📄";
+}
 
 var toastTimer = null;
 function toast(msg){
@@ -151,12 +186,21 @@ function render(list){
   var html = "";
   for (var i = 0; i < list.length; i++){
     var f = list[i];
-    var thumb = isImage(f.name)
-      ? '<div class="thumb" onclick="openViewer(' + i + ')"><img src="/file/' + f.id + '" alt=""></div>'
-      : '<div class="thumb" onclick="openViewer(' + i + ')">📄</div>';
+    var k = kindOf(f.name);
+    var thumb;
+    if (k === "img"){
+      thumb = '<div class="thumb" onclick="openViewer(' + i + ')"><img src="/file/' + f.id + '" alt=""></div>';
+    } else if (k === "video"){
+      thumb = '<div class="thumb" onclick="openViewer(' + i + ')"><video src="/file/' + f.id +
+              '" muted preload="metadata"></video></div>';
+    } else {
+      thumb = '<div class="thumb" onclick="openViewer(' + i + ')">' + iconFor(f.name) + '</div>';
+    }
     var acts;
     if (hasBridge){
-      acts = '<button class="btn-sm" id="save-' + f.id + '" onclick="saveIncoming(\'' + f.id + '\')">Сохранить</button>' +
+      var isSaved = !!savedIds[f.id];
+      acts = '<button class="btn-sm' + (isSaved ? ' saved' : '') + '" id="save-' + f.id +
+             '" onclick="saveIncoming(\'' + f.id + '\')">' + (isSaved ? "Скачано" : "Сохранить") + '</button>' +
              '<button class="btn-sm ghost" onclick="removeF(\'' + f.id + '\')">×</button>';
     } else {
       acts = '<a class="btn btn-sm" href="/file/' + f.id + '" download="' + esc(f.name) + '">Скачать</a>' +
@@ -172,18 +216,54 @@ function render(list){
   el.className = "";
 }
 
+/* ---------- предпросмотр: картинки, видео, аудио, PDF ---------- */
+
+function hideViewerPanes(){
+  document.getElementById("viewerImg").style.display = "none";
+  document.getElementById("viewerImg").src = "";
+  document.getElementById("viewerVideo").style.display = "none";
+  document.getElementById("viewerVideo").src = "";
+  document.getElementById("viewerAudio").style.display = "none";
+  document.getElementById("viewerAudioEl").src = "";
+  document.getElementById("viewerPdf").style.display = "none";
+  document.getElementById("viewerPdf").src = "";
+}
+
 function openViewer(i){
   var f = currentList[i];
   if (!f) return;
-  if (!isImage(f.name)){ toast("Предпросмотр доступен для изображений"); return; }
-  document.getElementById("viewerImg").src = "/file/" + f.id;
+  var url = "/file/" + f.id;
+  var k = kindOf(f.name);
+  hideViewerPanes();
+  if (k === "img"){
+    document.getElementById("viewerImg").src = url;
+    document.getElementById("viewerImg").style.display = "block";
+  } else if (k === "video"){
+    var v = document.getElementById("viewerVideo");
+    v.src = url;
+    v.style.display = "block";
+  } else if (k === "audio"){
+    document.getElementById("viewerAudioName").textContent = f.name;
+    document.getElementById("viewerAudioEl").src = url;
+    document.getElementById("viewerAudio").style.display = "block";
+  } else if (k === "pdf"){
+    var p = document.getElementById("viewerPdf");
+    p.src = url;
+    p.style.display = "block";
+  } else {
+    toast("Предпросмотр недоступен — используйте «Сохранить»");
+    return;
+  }
   document.getElementById("viewerCap").textContent = f.name;
   document.getElementById("viewer").classList.add("show");
 }
 function closeViewer(){
+  /* FIX: останавливаем воспроизведение — иначе видео/аудио продолжают играть в фоне */
+  hideViewerPanes();
   document.getElementById("viewer").classList.remove("show");
-  document.getElementById("viewerImg").src = "";
 }
+
+/* ---------- список, загрузка, сохранение ---------- */
 
 function refresh(){
   fetch("/list", {cache: "no-store"}).then(function(r){ return r.json(); }).then(render).catch(function(){});
@@ -197,26 +277,12 @@ browserInput.multiple = true;
 browserInput.style.display = "none";
 document.body.appendChild(browserInput);
 
-var browserFolder = document.createElement("input");
-browserFolder.type = "file";
-browserFolder.setAttribute("webkitdirectory", "");
-browserFolder.style.display = "none";
-document.body.appendChild(browserFolder);
-
 document.getElementById("pickBtn").onclick = function(){
   if (hasBridge){
     var r = PairFilesAndroid.pickFiles();
     if (r === "ERR") toast("Сначала запусти сессию на главном экране приложения");
   } else {
     browserInput.click();
-  }
-};
-document.getElementById("pickFolderBtn").onclick = function(){
-  if (hasBridge){
-    var r = PairFilesAndroid.pickFolder();
-    if (r === "ERR") toast("Сначала запусти сессию на главном экране приложения");
-  } else {
-    browserFolder.click();
   }
 };
 
@@ -233,11 +299,11 @@ function uploadSeq(files){
     }
     var f = files[idx];
     var xhr = new XMLHttpRequest();
-    xhr.open("POST", "/upload?name=" + encodeURIComponent(f.webkitRelativePath || f.name), true);
+    xhr.open("POST", "/upload?name=" + encodeURIComponent(f.name), true);
     xhr.upload.onprogress = function(e){
       if (e.lengthComputable){
         bar.firstElementChild.style.width = Math.round(100 * e.loaded / e.total) + "%";
-        label.textContent = (f.webkitRelativePath || f.name) + " — " + Math.round(100 * e.loaded / e.total) + "%";
+        label.textContent = f.name + " — " + Math.round(100 * e.loaded / e.total) + "%";
       }
     };
     xhr.onload = function(){ idx++; next(); };
@@ -247,7 +313,6 @@ function uploadSeq(files){
   next();
 }
 browserInput.onchange = function(){ uploadSeq(browserInput.files); browserInput.value = ""; };
-browserFolder.onchange = function(){ uploadSeq(browserFolder.files); browserFolder.value = ""; };
 
 window.pfPicked = function(){ refresh(); };
 
@@ -256,12 +321,14 @@ window.onPairFilesProgress = function(id, pct){
   if (b) b.textContent = pct + "%";
 };
 window.onPairFilesSaved = function(id, status){
+  if (status === "ok") savedIds[id] = true;
   refresh();
   if (status !== "ok") toast("Ошибка сохранения файла");
 };
 
 function saveIncoming(id){
   if (!hasBridge) return;
+  if (savedIds[id]) return; /* уже скачано — повторно не качаем */
   var r = PairFilesAndroid.saveIncoming(id);
   if (r === "ERR") toast("Не удалось сохранить файл");
   else if (r === "started"){ var b = document.getElementById("save-" + id); if (b) b.textContent = "…"; }
@@ -275,16 +342,20 @@ function saveAll(){
 document.getElementById("saveAllBtn").onclick = saveAll;
 
 function removeF(id){
+  delete savedIds[id];
   fetch("/remove?id=" + encodeURIComponent(id), {method: "POST"}).then(refresh);
 }
 document.getElementById("delAllBtn").onclick = function(){
   for (var i = 0; i < currentList.length; i++){
-    (function(id){ fetch("/remove?id=" + encodeURIComponent(id), {method: "POST"}); })(currentList[i].id);
+    (function(id){
+      delete savedIds[id];
+      fetch("/remove?id=" + encodeURIComponent(id), {method: "POST"});
+    })(currentList[i].id);
   }
   refresh();
 };
 
-/* FIX: возврат на главный экран через мост — переход на file:// из
+/* возврат на главный экран через мост — переход на file:// из
    страницы блокируется настройками WebView (allowFileAccess=false) */
 document.getElementById("stopBtn").onclick = function(){
   if (!hasBridge){

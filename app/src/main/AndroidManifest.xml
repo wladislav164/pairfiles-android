@@ -8,7 +8,7 @@
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
 
-    <!-- NEW: фоновый сервис для постоянного уведомления «сервер запущен» -->
+    <!-- фоновый сервис для постоянного уведомления «сервер запущен» -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
@@ -40,7 +40,7 @@
                 <data android:scheme="https" android:host="cloud.pairfiles.ru" />
             </intent-filter>
 
-            <!-- NEW: шеринг из галереи и других приложений (один файл) -->
+            <!-- шеринг из галереи и других приложений (один файл) -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -50,7 +50,7 @@
                 <data android:mimeType="application/pdf" />
             </intent-filter>
 
-            <!-- NEW: шеринг из галереи (несколько файлов сразу) -->
+            <!-- шеринг из галереи (несколько файлов сразу) -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -61,10 +61,17 @@
             </intent-filter>
         </activity>
 
-        <!-- NEW: сервис постоянного уведомления локального сервера -->
+        <!-- сервис постоянного уведомления локального сервера -->
         <service
             android:name=".ServerService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <!-- действия кнопок уведомления: «Отключить» — броадкаст;
+             «Копировать» открывает активность (буфер на Android 10+
+             доступен только приложению в фокусе) -->
+        <receiver
+            android:name=".ServerActionsReceiver"
+            android:exported="false" />
     </application>
 </manifest>

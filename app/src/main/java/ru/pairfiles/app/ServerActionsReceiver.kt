@@ -1,28 +1,20 @@
 package ru.pairfiles.app
 
 import android.content.BroadcastReceiver
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 
-/* Действия уведомления: «Отключить» и «Копировать».
-   BroadcastReceiver не запускает сервис и не зависит от того,
-   жив ли он — сработает даже если система убила ServerService */
+/* Действие «Отключить» из уведомления. Копирование уведено в активность:
+   буфер обмена на Android 10+ доступен только приложению в фокусе,
+   запись из фонового приёмника не срабатывает */
 class ServerActionsReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        when (intent.action) {
-            ServerService.ACTION_STOP -> {
-                MainActivity.activeServer?.stop()
-                MainActivity.activeServer = null
-                ServerService.stop(context)
-            }
-            ServerService.ACTION_COPY -> {
-                val url = MainActivity.activeServer?.primaryUrl() ?: return
-                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                cm.setPrimaryClip(ClipData.newPlainText("PairFiles", url))
-                MainActivity.urlCopiedPending = true
-            }
+        Log.d("PairFiles", "ServerActionsReceiver: action=" + intent.action)
+        if (intent.action == ServerService.ACTION_STOP) {
+            MainActivity.activeServer?.stop()
+            MainActivity.activeServer = null
+            ServerService.stop(context)
         }
     }
 }

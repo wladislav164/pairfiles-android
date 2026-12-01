@@ -57,10 +57,13 @@ class ServerService : Service() {
 
         val url = MainActivity.activeServer?.primaryUrl() ?: ""
 
+        /* «Открыть»: не просто запускаем приложение, а просим его
+           сразу открыть страницу сессии (флаг open_local) */
         val openPi = PendingIntent.getActivity(
             this, 1,
             Intent(this, MainActivity::class.java)
-                .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK),
+                .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra(MainActivity.EXTRA_OPEN_LOCAL, true),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val stopPi = PendingIntent.getService(

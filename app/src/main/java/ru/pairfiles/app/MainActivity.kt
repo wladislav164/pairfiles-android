@@ -56,18 +56,14 @@ class MainActivity : AppCompatActivity() {
            сразу показать страницу сессии, а не главный экран */
         const val EXTRA_OPEN_LOCAL = "open_local"
 
-        /* FIX: флаг «Копировать» из уведомления — при следующем открытии
-           приложения показываем подтверждение */
+        /* флаг «Копировать» из уведомления: активность открывается
+           и сразу кладёт адрес в буфер — буфер на Android 10+
+           доступен только приложению в фокусе */
         const val EXTRA_URL_COPIED = "url_copied"
 
         /* активный локальный сервер в статике: его видят и активность,
            и ServerService (уведомление в шторке) */
         var activeServer: LocalServer? = null
-
-        /* FIX: поднятая кнопкой «Копировать» в шторке — подтверждение
-           покажем при открытии приложения (тост из сервиса без
-           активности показать нельзя) */
-        var urlCopiedPending = false
 
         /* вотчинг онлайн-сессии внутри WebView: как только сайт стёр
            pf-session (endLocal делает forgetSession) — возвращаемся
@@ -134,7 +130,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
-            /* FIX: сорвавшаяся загрузка онлайн-режима — возвращаем на главный
+            /* сорвавшаяся загрузка онлайн-режима — возвращаем на главный
                экран приложения с тостом, а не оставляем системную страницу
                ошибки, из которой некуда вернуться */
             override fun onReceivedError(
@@ -194,7 +190,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         webView.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
-            /* FIX: blob:- и data:-ссылки (файлы из P2P-сессии) DownloadManager
+            /* blob:- и data:-ссылки (файлы из P2P-сессии) DownloadManager
                не умеет — их обрабатывает JS-прослойка на странице через
                saveBlob. Раньше падали в catch и выдавали
                «Не удалось открыть ссылку» */
@@ -238,10 +234,21 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun loadFromIntent(intent: Intent?) {
-        /* FIX: подтверждение копирования из шторки */
-        if (urlCopiedPending) {
-            urlCopiedPending = false
-            Toast.makeText(this, "Адрес скопирован", Toast.LENGTH_SHORT).show()
+        /* «Копировать» из шторки: активность в фокусе — буфер пишется
+           гарантированно, тост сразу */
+        if (intent?.getBooleanExtra(EXTRA_URL_COPIED, false) == true) {
+            val url = activeServer?.primaryUrl()
+            if (url != null) {
+                try {
+                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("PairFiles", url))
+                    Toast.makeText(this, "Адрес скопирован", Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    Toast.makeText(this, "Не удалось скопировать", Toast.LENGTH_SHORT).show()
+                }
+            } else {
+                Toast.makeText(this, "Сессия уже завершена", Toast.LENGTH_SHORT).show()
+            }
         }
 
         val action = intent?.action
@@ -338,14 +345,21 @@ class MainActivity : AppCompatActivity() {
             }
         }
         val s = activeServer ?: return null
+        /* сессия завершилась извне (/stop со второго устройства или таймаут
+           неактивности в LocalServer): снимаем уведомление и сбрасываем
+           активный сервер — onResume вернёт интерфейс на главный экран */
+        s.onEnded = Runnable {
+            activeServer = null
+            ServerService.stop(applicationContext)
+        }
         ServerService.start(this)
         return s
     }
 
     override fun onResume() {
         super.onResume()
-        /* если сессию погасили из уведомления («Отключить» в шторке) —
-           возвращаем интерфейс на главный экран */
+        /* если сессию погасили извне (/stop из браузера, «Отключить»
+           в шторке, таймаут) — возвращаем интерфейс на главный экран */
         if (activeServer == null) {
             val u = webView.url
             if (!u.isNullOrBlank() && !u.startsWith("file") && !u.contains("pairfiles.ru")) {
@@ -610,7 +624,7 @@ class MainActivity : AppCompatActivity() {
             return "ok"
         }
 
-        /* FIX: сохранение файла, полученного по P2P. Страница отдаёт
+        /* сохранение файла, полученного по P2P. Страница отдаёт
            содержимое base64-строкой (data-URL или чистый base64) из
            blob-ссылки, мы расшифровываем и пишем в «Загрузки/PairFiles» —
            тем же путём, что и локальный режим */

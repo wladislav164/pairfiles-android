@@ -135,7 +135,7 @@ button.saved,.btn.saved{background:transparent; border:1px solid var(--line); co
     <div class="ph-t">Нет связи с сессией</div>
     <div class="ph-s">Сервер недоступен — возможно, сессия завершена или Wi-Fi отключился</div>
     <button class="btn-wide" onclick="retryConn()">Повторить</button>
-    <button class="btn-wide ghost" onclick="goHomeApp()">На главный экран</button>
+    <button class="btn-wide ghost" id="btnHomeApp" onclick="goHomeApp()">На главный экран</button>
   </div>
 </div>
 
@@ -145,6 +145,14 @@ button.saved,.btn.saved{background:transparent; border:1px solid var(--line); co
 var hasBridge = (typeof PairFilesAndroid !== "undefined");
 var currentList = [];
 var savedIds = {}; /* запоминаем сохранённые: кнопка остаётся «Сохранено» после обновления списка */
+
+/* FIX: кнопка «На главный экран» работает только через мост приложения —
+   в браузере goHomeApp() молча ничего не делает, поэтому прячем кнопку,
+   чтобы она не висела мёртвой */
+if (!hasBridge){
+  var bha = document.getElementById("btnHomeApp");
+  if (bha) bha.style.display = "none";
+}
 
 var IMG_EXT   = ["jpg","jpeg","png","gif","webp","bmp","svg"];
 var VIDEO_EXT = ["mp4","webm","mkv","3gp","3gpp","m4v"];
@@ -276,6 +284,14 @@ function openViewer(i){
     document.getElementById("viewerAudioEl").src = url;
     document.getElementById("viewerAudio").style.display = "block";
   } else if (k === "pdf"){
+    /* FIX: Android WebView не рендерит PDF — в iframe будет белый экран.
+       В приложении PDF сразу сохраняем в «Загрузки/PairFiles»,
+       в обычном браузере iframe работает */
+    if (hasBridge){
+      toast("PDF сохранён в «Загрузки/PairFiles» — откройте его оттуда");
+      saveIncoming(f.id);
+      return;
+    }
     var p = document.getElementById("viewerPdf");
     p.src = url;
     p.style.display = "block";
@@ -394,9 +410,33 @@ function saveIncoming(id){
   else if (r === "started"){ var b = document.getElementById("save-" + id); if (b) b.textContent = "…"; }
 }
 
+/* FIX: «Скачать все» в обычном браузере не работала — saveIncoming
+   молча выходил без моста. Теперь в браузере качаем ссылками
+   /file/<id> с паузой 500 мс: Chrome один раз спросит
+   «Разрешить загрузку нескольких файлов» — после разрешения
+   уйдут все. На iOS Safari загрузится только первый файл —
+   ограничение платформы */
 function saveAll(){
+  if (hasBridge){
+    for (var i = 0; i < currentList.length; i++){
+      (function(id){ setTimeout(function(){ saveIncoming(id); }, i * 400); })(currentList[i].id);
+    }
+    return;
+  }
+  toast("Если браузер спросит — разрешите загрузку нескольких файлов");
   for (var i = 0; i < currentList.length; i++){
-    (function(id){ setTimeout(function(){ saveIncoming(id); }, i * 400); })(currentList[i].id);
+    (function(f, i){
+      setTimeout(function(){
+        var a = document.createElement('a');
+        a.href = '/file/' + f.id;
+        a.download = f.name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        savedIds[f.id] = true;
+        if (i === currentList.length - 1) refresh();
+      }, i * 500);
+    })(currentList[i], i);
   }
 }
 document.getElementById("saveAllBtn").onclick = saveAll;

@@ -11,16 +11,16 @@ import android.os.Build
 import android.os.IBinder
 
 /* Постоянное уведомление, пока крутится локальный сервер.
-   Действия кнопок обрабатывает ServerActionsReceiver (броадкасты):
-   getService из шторки на ряде прошивок не стартует фоновый сервис
-   и откатывается к открытию приложения — этим и был вызван баг */
+   «Отключить» — броадкаст в ServerActionsReceiver (работает из шторки
+   без запуска чего-либо в фоне). «Копировать» — открытие активности:
+   буфер обмена на Android 10+ доступен только приложению в фокусе,
+   запись из фонового приёмника молча не срабатывает */
 class ServerService : Service() {
 
     companion object {
         private const val CH_ID = "pairfiles_server"
         private const val NOTIF_ID = 1001
         const val ACTION_STOP = "ru.pairfiles.app.action.STOP_SERVER"
-        const val ACTION_COPY = "ru.pairfiles.app.action.COPY_URL"
 
         fun start(ctx: Context) {
             val i = Intent(ctx, ServerService::class.java)
@@ -51,11 +51,11 @@ class ServerService : Service() {
         return START_NOT_STICKY
     }
 
-    /* действие кнопки уведомления → броадкаст приёмнику */
-    private fun actionPending(action: String, reqCode: Int): PendingIntent =
+    /* действие «Отключить» уведомления → броадкаст приёмнику */
+    private fun stopPending(): PendingIntent =
         PendingIntent.getBroadcast(
-            this, reqCode,
-            Intent(this, ServerActionsReceiver::class.java).setAction(action),
+            this, 2,
+            Intent(this, ServerActionsReceiver::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
@@ -69,8 +69,16 @@ class ServerService : Service() {
                 .putExtra(MainActivity.EXTRA_OPEN_LOCAL, true),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val copyPi = actionPending(ACTION_COPY, 3)
-        val stopPi = actionPending(ACTION_STOP, 2)
+
+        /* «Копировать» открывает приложение с флагом: активность в фокусе
+           кладёт адрес в буфер и сразу показывает тост */
+        val copyPi = PendingIntent.getActivity(
+            this, 3,
+            Intent(this, MainActivity::class.java)
+                .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra(MainActivity.EXTRA_URL_COPIED, true),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
 
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CH_ID)
                 else @Suppress("DEPRECATION") Notification.Builder(this)
@@ -81,7 +89,7 @@ class ServerService : Service() {
             .setContentIntent(openPi)
         b.addAction(0, "Открыть", openPi)
         b.addAction(0, "Копировать", copyPi)
-        b.addAction(0, "Отключить", stopPi)
+        b.addAction(0, "Отключить", stopPending())
         return b.build()
     }
 

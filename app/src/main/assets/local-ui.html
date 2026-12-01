@@ -358,12 +358,21 @@ function uploadSeq(files){
       }
     };
     xhr.onload = function(){ idx++; next(); };
-    xhr.onerror = function(){ idx++; next(); };
+    /* FIX: сбой загрузки теперь виден — раньше файл молча пропускался */
+    xhr.onerror = function(){ toast("Не удалось загрузить: " + f.name); idx++; next(); };
     xhr.send(f);
   }
   next();
 }
-browserInput.onchange = function(){ uploadSeq(browserInput.files); browserInput.value = ""; };
+
+/* FIX: снимаем копию списка файлов ДО очистки input — FileList живой,
+   и value="" обнулял его посреди загрузки, из-за чего на втором
+   устройстве уходил только первый файл */
+browserInput.onchange = function(){
+  var files = Array.prototype.slice.call(browserInput.files);
+  browserInput.value = "";
+  uploadSeq(files);
+};
 
 window.pfPicked = function(){ refresh(); };
 

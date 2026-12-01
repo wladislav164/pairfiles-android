@@ -5,19 +5,15 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
 
-/* Постоянное уведомление, пока крутится локальный сервер:
-   «PairFiles: локальный сервер запущен» + адрес + кнопки
-   «Открыть», «Копировать» и «Отключить». Сам сервер держится
-   в статическом поле MainActivity.activeServer — его создаёт
-   мост, а сервис только показывает уведомление, копирует адрес
-   и умеет гасить сессию */
+/* Постоянное уведомление, пока крутится локальный сервер.
+   Действия кнопок обрабатывает ServerActionsReceiver (броадкасты):
+   getService из шторки на ряде прошивок не стартует фоновый сервис
+   и откатывается к открытию приложения — этим и был вызван баг */
 class ServerService : Service() {
 
     companion object {
@@ -50,43 +46,22 @@ class ServerService : Service() {
         }
     }
 
-    /* FIX: копирование адреса вынесено в отдельное действие сервиса —
-       кнопка «Копировать» в шторке кладёт URL сервера в буфер.
-       Тост из сервиса показать нельзя (нет активности), поэтому
-       при следующем открытии приложения MainActivity покажет
-       «Адрес скопирован» по флагу EXTRA_URL_COPIED */
-    private fun copyUrl() {
-        val url = MainActivity.activeServer?.primaryUrl() ?: return
-        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("PairFiles", url))
-        MainActivity.urlCopiedPending = true
-    }
-
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        /* «Отключить» из шторки: гасим сервер и убираем уведомление */
-        if (intent?.action == ACTION_STOP) {
-            MainActivity.activeServer?.stop()
-            MainActivity.activeServer = null
-            stopSelf()
-            return START_NOT_STICKY
-        }
-        /* «Копировать» из шторки: кладём адрес в буфер */
-        if (intent?.action == ACTION_COPY) {
-            copyUrl()
-            /* перерисовываем уведомление, чтобы оно не «зависло» */
-            startForeground(NOTIF_ID, buildNotification())
-            return START_NOT_STICKY
-        }
-
         startForeground(NOTIF_ID, buildNotification())
         return START_NOT_STICKY
     }
 
+    /* действие кнопки уведомления → броадкаст приёмнику */
+    private fun actionPending(action: String, reqCode: Int): PendingIntent =
+        PendingIntent.getBroadcast(
+            this, reqCode,
+            Intent(this, ServerActionsReceiver::class.java).setAction(action),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
     private fun buildNotification(): Notification {
         val url = MainActivity.activeServer?.primaryUrl() ?: ""
 
-        /* «Открыть»: не просто запускаем приложение, а просим его
-           сразу открыть страницу сессии (флаг EXTRA_OPEN_LOCAL) */
         val openPi = PendingIntent.getActivity(
             this, 1,
             Intent(this, MainActivity::class.java)
@@ -94,17 +69,8 @@ class ServerService : Service() {
                 .putExtra(MainActivity.EXTRA_OPEN_LOCAL, true),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        /* «Копировать»: сервис сам кладёт URL в буфер обмена */
-        val copyPi = PendingIntent.getService(
-            this, 3,
-            Intent(this, ServerService::class.java).setAction(ACTION_COPY),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val stopPi = PendingIntent.getService(
-            this, 2,
-            Intent(this, ServerService::class.java).setAction(ACTION_STOP),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+        val copyPi = actionPending(ACTION_COPY, 3)
+        val stopPi = actionPending(ACTION_STOP, 2)
 
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CH_ID)
                 else @Suppress("DEPRECATION") Notification.Builder(this)

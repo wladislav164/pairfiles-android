@@ -133,6 +133,29 @@ class MainActivity : AppCompatActivity() {
                     view.evaluateJavascript(HOME_WATCH_JS, null)
                 }
             }
+
+            /* FIX: сорвавшаяся загрузка онлайн-режима — возвращаем на главный
+               экран приложения с тостом, а не оставляем системную страницу
+               ошибки, из которой некуда вернуться */
+            override fun onReceivedError(
+                view: WebView,
+                request: WebResourceRequest,
+                error: android.webkit.WebResourceError
+            ) {
+                if (request.isForMainFrame &&
+                    !request.url.toString().startsWith("file://") &&
+                    request.url.host?.endsWith("pairfiles.ru") == true
+                ) {
+                    runOnUiThread {
+                        webView.loadUrl("file:///android_asset/home.html")
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Не удалось загрузить — проверьте интернет",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            }
         }
 
         webView.addJavascriptInterface(Bridge(), "PairFilesAndroid")

@@ -37,14 +37,19 @@ import java.util.UUID;
  * доступ защищён 4-значным кодом (?k=CODE и cookie pfk).
  *
  * Правки:
- *  - /file/<id> теперь требует авторизации (раньше был открыт всем в сети);
+ *  - /file/<id> требует авторизации (cookie pfk);
  *  - Range-запросы: видео перематывается, докачка работает;
  *  - перебор кода ограничен паузой после 5 ошибок подряд;
- *  - имена поддерживают вложенность (передача папок) — сегменты чистятся,
- *    соединяются «/»;
- *  - уведомление при получении файла (если серверу выдано разрешение);
- *  - sendText/sendBytes принимают метод запроса: HEAD отвечает без тела,
- *    статусы идут с корректными текстами.
+ *    счётчик ошибок сбрасывается при верном коде;
+ *  - имена поддерживают вложенность (передача папок);
+ *  - уведомление при получении файла;
+ *  - sendText/sendBytes принимают метод запроса: HEAD без тела;
+ *  - NEW: колбэк onEnded — приложение узнаёт о завершении сессии
+ *    извне (/stop со второго устройства) и снимает уведомление;
+ *  - NEW: сторож — сессия без обращений дольше 2 часов гасится
+ *    сама (второй участник закрыл вкладку, не нажав «Завершить»);
+ *  - NEW: из списка адресов исключены мобильные интерфейсы
+ *    (rmnet/ccmni) — их IP невидим извне и давал нерабочие ссылки.
  */
 public class LocalServer {
 
@@ -98,6 +103,14 @@ public class LocalServer {
     private int failCount = 0;
     private long lastFailAt = 0;
 
+    /* NEW: время последнего обращения — для сторожа неактивности */
+    private volatile long lastActivity = System.currentTimeMillis();
+
+    /** NEW: вызывается (в потоке сервера), когда сессия завершена извне:
+        команда /stop от второго устройства или таймаут неактивности.
+        Приложение снимает уведомление и сбрасывает activeServer */
+    public volatile Runnable onEnded;
+
     private LocalServer(Context ctx, ServerSocket socket, String code) {
         this.ctx = ctx;
         this.socket = socket;
@@ -120,6 +133,25 @@ public class LocalServer {
                 Thread t = new Thread(s::acceptLoop, "pairfiles-local-server");
                 t.setDaemon(true);
                 t.start();
+
+                /* NEW: сторож — нет обращений 2 часа, сессия считается
+                   забытой: гасим сервер и сообщаем приложению через
+                   onEnded (уведомление исчезнет вместе с сессией) */
+                Thread w = new Thread(() -> {
+                    while (s.running) {
+                        try { Thread.sleep(60000); } catch (InterruptedException e) { return; }
+                        if (System.currentTimeMillis() - s.lastActivity > 2 * 60 * 60 * 1000L) {
+                            s.running = false;
+                            try { s.socket.close(); } catch (Exception ignored) {}
+                            Runnable cb = s.onEnded;
+                            if (cb != null) cb.run();
+                            return;
+                        }
+                    }
+                }, "pairfiles-timeout");
+                w.setDaemon(true);
+                w.start();
+
                 return s;
             } catch (Exception ignored) {
                 // порт занят — пробуем следующий
@@ -187,7 +219,10 @@ public class LocalServer {
                     String ip = a.getHostAddress();
                     String name = ni.getName() == null ? "" : ni.getName().toLowerCase(Locale.US);
                     if (name.contains("wlan") || name.contains("wifi") || name.contains("swlan")) wifi.add(ip);
-                    else other.add(ip);
+                    /* FIX: мобильные интерфейсы исключаем — их IP за NAT
+                       оператора и невидим из сети, в списке адресов он
+                       давал нерабочие ссылки */
+                    else if (!name.contains("rmnet") && !name.contains("ccmni")) other.add(ip);
                 }
             }
         } catch (Exception ignored) {}
@@ -231,8 +266,8 @@ public class LocalServer {
             Notification.Builder b = android.os.Build.VERSION.SDK_INT >= 26
                     ? new Notification.Builder(ctx, CHANNEL_ID)
                     : new Notification.Builder(ctx);
-            /* FIX: маленькая иконка уведомления — белый силуэт документа
-               (ic_notification), а не иконка приложения: систему нужен
+            /* маленькая иконка уведомления — белый силуэт документа
+               (ic_notification), а не иконка приложения: системе нужен
                белый вектор, цветную иконку она превращает в квадрат */
             Notification n = b.setSmallIcon(R.drawable.ic_notification)
                     .setContentTitle("PairFiles: получен файл")
@@ -264,6 +299,9 @@ public class LocalServer {
     }
 
     private void handle(Socket sock) {
+        /* NEW: любое обращение оживляет счётчик неактивности — открытая
+           вкладка (дёргает /list раз в 2 секунды) держит сессию живой */
+        lastActivity = System.currentTimeMillis();
         try {
             sock.setSoTimeout(30000);
             BufferedInputStream in = new BufferedInputStream(sock.getInputStream());
@@ -287,6 +325,10 @@ public class LocalServer {
                 if ("/".equals(path)) {
                     String k = params.get("k");
                     if (k != null && k.length() == 4 && k.equals(code)) {
+                        /* FIX: верный код сбрасывает счётчик неудачных
+                           попыток — перебор не маскируется под нормальный
+                           вход, а после него пауза не накапливается */
+                        synchronized (this) { failCount = 0; }
                         byte[] ui = readAsset("local-ui.html");
                         sendBytes(sock, 200, "text/html; charset=utf-8", substitute(ui),
                                 "pfk=" + code + "; Path=/; Max-Age=86400", method);
@@ -324,6 +366,11 @@ public class LocalServer {
                     sendText(sock, 200, "application/json", "{\"ok\":true}", null, method);
                     running = false;
                     try { socket.close(); } catch (Exception ignored) {}
+                    /* NEW: сообщаем приложению — оно снимет уведомление
+                       и сбросит activeServer (дыра: раньше уведомление
+                       «сервер запущен» висело после /stop из браузера) */
+                    Runnable cb = onEnded;
+                    if (cb != null) cb.run();
                     return;
                 }
                 if (path.startsWith("/file/")) {

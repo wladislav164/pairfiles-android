@@ -67,6 +67,17 @@ h1 span{color:var(--accent)}
 }
 .mode:disabled{opacity:.4; cursor:default; transform:none; box-shadow:none}
 
+/* FIX: состояние загрузки онлайн-режима — спиннер и приглушение кнопки,
+   чтобы тап не выглядел «нажал и ничего не произошло» */
+.mode.loading{opacity:.6; pointer-events:none}
+.spinner{
+  width:18px; height:18px; margin-right:8px; vertical-align:-3px;
+  border:2px solid rgba(255,255,255,.35); border-top-color:#fff;
+  border-radius:50%; display:inline-block;
+  animation:pfspin .8s linear infinite;
+}
+@keyframes pfspin{to{transform:rotate(360deg)}}
+
 .warn{
   background:rgba(245,158,11,.12); border:1px solid #f59e0b55; color:#fbbf24;
   border-radius:14px; padding:12px 16px; font-size:13px; line-height:1.5; margin-top:16px;
@@ -144,7 +155,7 @@ h1 span{color:var(--accent)}
           <div class="ms">Файлы напрямую по Wi-Fi, без интернета</div>
         </div>
       </button>
-      <button class="mode ghost" onclick="goOnline()">
+      <button class="mode ghost" id="btnOnline" onclick="goOnline()">
         <div class="mico">🌐</div>
         <div class="mtx">
           <div class="mt">Онлайн подключение</div>
@@ -161,7 +172,6 @@ h1 span{color:var(--accent)}
   <!-- активная локальная сессия -->
   <div class="view" id="vSession">
     <div class="session-card">
-      <!-- FIX: заголовок как на сайте — с подсказкой про код -->
       <div class="stitle">Сессия активна · введите код на втором устройстве</div>
       <div class="code-big" id="lcode">····</div>
       <div class="stitle">Адрес для второго устройства</div>
@@ -282,7 +292,32 @@ function stopLocal(){
 
 /* ---------- онлайн-режим: главная приложения на сайте ---------- */
 
-function goOnline(){ location.href = SITE; }
+/* FIX: индикатор загрузки — спиннер и подпись на кнопке, пока грузится
+   сайт. Без сети навигация не запускается вовсе (тост-подсказка) */
+var onlineLoading = false;
+
+function goOnline(){
+  if (onlineLoading) return; /* защита от двойного тапа */
+  onlineLoading = true;
+
+  var t = hasBridge ? PairFilesAndroid.netType() : "wifi";
+  if (hasBridge && t === "none"){
+    updNet();
+    onlineLoading = false;
+    toast("Нет сети — включите Wi-Fi или мобильный интернет");
+    return;
+  }
+
+  var btn = document.getElementById("btnOnline");
+  if (btn){
+    btn.classList.add("loading");
+    var mt = btn.querySelector(".mt"), ms = btn.querySelector(".ms");
+    if (mt) mt.innerHTML = '<span class="spinner"></span>Загрузка…';
+    if (ms) ms.textContent = "Открываем PairFiles";
+  }
+
+  location.href = SITE;
+}
 
 updNet();
 setInterval(updNet, 3000);

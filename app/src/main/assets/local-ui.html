@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>PairFiles · локальная сеть</title>
+<title>PairFiles · Локальная сеть</title>
 <style>
 :root{
   --accent:#4f6ef7; --accent-dark:#3b55d9;
@@ -47,6 +47,10 @@ main{padding:16px 24px}
   padding:20px; margin-top:16px; margin-bottom:14px;
   box-shadow:0 20px 50px -20px rgba(0,0,0,.6)}
 .sect{font-size:12px; font-weight:700; color:#7c86a2; text-transform:uppercase; letter-spacing:.8px; margin-bottom:10px}
+/* панель «Скачать все / Удалить все» — отдельной строкой под заголовком «Файлы»,
+   кнопки выровнены по правому краю */
+#bulkBtns{display:none; justify-content:flex-end; gap:8px; margin:-4px 0 8px}
+#bulkBtns.show{display:flex}
 /* кнопки — 1-в-1 с онлайн-режимом: радиус 16, свечение, вес 700 */
 button,.btn{font:inherit; border:0; border-radius:16px; padding:16px 20px; cursor:pointer;
   user-select:none; background:linear-gradient(135deg, var(--accent), var(--accent-dark));
@@ -129,15 +133,13 @@ button.btn-sm.ghost,.btn.btn-sm.ghost{
   </div>
 
   <div class="card">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px">
-      <div class="sect" style="margin:0">Файлы</div>
-      <div id="bulkBtns" style="display:none; gap:8px">
-        <button class="btn-sm" id="saveAllBtn">Скачать все</button>
-        <button class="btn-sm ghost" id="delAllBtn">Удалить все</button>
-      </div>
-    </div>
-    <div id="files" class="empty">Загрузка…</div>
+  <div class="sect">Файлы</div>
+  <div id="bulkBtns">
+    <button class="btn-sm" id="saveAllBtn">Скачать все</button>
+    <button class="btn-sm ghost" id="delAllBtn">Удалить все</button>
   </div>
+  <div id="files" class="empty">Загрузка…</div>
+</div>
 
   <button class="btn-wide ghost" id="stopBtn">Завершить сессию</button>
   <div class="hint">Файлы идут по Wi-Fi напрямую, без шифрования — пользуйся в доверенной сети. На компьютере «Скачать» кладёт файл в загрузки браузера, на телефоне «Сохранить» — в «Загрузки/PairFiles».</div>

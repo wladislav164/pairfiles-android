@@ -243,7 +243,7 @@ function updNet(){
 function copyUrl(i){
   var u = localUrls[i];
   if (!u) return;
-  var done = function(){ toast("Адрес скопирован"); };
+  var done = function(){ toast("Ссылка скопирована"); };
   function fallback(){
     var ta = document.createElement("textarea");
     ta.value = u;

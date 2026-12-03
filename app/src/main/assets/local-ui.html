@@ -179,7 +179,12 @@ var savedIds = {}; /* запоминаем сохранённые: кнопка 
 if (!hasBridge){
   var bha = document.getElementById("btnHomeApp");
   if (bha) bha.style.display = "none";
+  /* в браузере сессия всегда запущена на телефоне — завершать её
+     можно только там, кнопку убираем совсем */
+  var sb = document.getElementById("stopBtn");
+  if (sb) sb.style.display = "none";
 }
+
 
 var IMG_EXT   = ["jpg","jpeg","png","gif","webp","bmp","svg"];
 var VIDEO_EXT = ["mp4","webm","mkv","3gp","3gpp","m4v"];

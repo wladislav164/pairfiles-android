@@ -587,6 +587,7 @@ public class LocalServer {
                     : status == 401 ? " Unauthorized" : status == 404 ? " Not Found"
                     : status == 400 ? " Bad Request" : status == 500 ? " Internal Server Error" : "").append("\r\n");
             h.append("Content-Type: ").append(type).append("\r\n");
+            h.append("Cache-Control: no-store\r\n");   
             h.append("Content-Length: ").append(body.length).append("\r\n");
             if (setCookie != null) h.append("Set-Cookie: ").append(setCookie).append("\r\n");
             h.append("Connection: close\r\n\r\n");

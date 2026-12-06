@@ -11,8 +11,14 @@ jobs:
             -keyalg RSA -keysize 4096 -validity 10000 \
             -storepass "7Xh#Nd52Kp-ws8YqMz" -keypass "7Xh#Nd52Kp-ws8YqMz" \
             -dname "CN=PairFiles, O=PairFiles, C=RU"
-      - name: Save artifact
+          base64 -w 0 pairfiles.keystore > ks.txt
+      - name: Save keystore
         uses: actions/upload-artifact@v4
         with:
           name: keystore
           path: pairfiles.keystore
+      - name: Save base64
+        uses: actions/upload-artifact@v4
+        with:
+          name: keystore-base64
+          path: ks.txt

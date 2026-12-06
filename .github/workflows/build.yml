@@ -18,13 +18,21 @@ jobs:
       - name: Принять лицензии SDK
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
-      - name: Сборка APK
+      - name: Восстановить keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: echo "$KEYSTORE_BASE64" | base64 -d > app/pairfiles.keystore
+
+      - name: Сборка подписанного APK
+        env:
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --console=plain
+          ./gradlew assembleRelease --console=plain
 
       - name: Сохранить APK как артефакт
         uses: actions/upload-artifact@v4
         with:
-          name: pairfiles-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: pairfiles-release
+          path: app/build/outputs/apk/release/*.apk

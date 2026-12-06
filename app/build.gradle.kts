@@ -15,8 +15,18 @@ android {
         versionName = "1.1"
     }
 
+    signingConfigs {
+        create("release") {
+            storeFile = file("pairfiles.keystore")
+            storePassword = "ВАШ_ПАРОЛЬ"
+            keyAlias = "pairfiles"
+            keyPassword = "ВАШ_ПАРОЛЬ"
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }

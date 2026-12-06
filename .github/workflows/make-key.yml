@@ -1,0 +1,18 @@
+name: Create keystore
+on: workflow_dispatch
+
+jobs:
+  gen:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate keystore
+        run: |
+          keytool -genkeypair -v -keystore pairfiles.keystore -alias pairfiles \
+            -keyalg RSA -keysize 4096 -validity 10000 \
+            -storepass СЛОЖНЫЙ_ПАРОЛЬ_ПРИДУМАЙТЕ -keypass ТОТ_ЖЕ_ПАРОЛЬ \
+            -dname "CN=PairFiles, O=PairFiles, C=RU"
+      - name: Save artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: keystore
+          path: pairfiles.keystore

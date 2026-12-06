@@ -15,14 +15,15 @@ android {
         versionName = "1.1"
     }
 
-    signingConfigs {
+        signingConfigs {
         create("release") {
             storeFile = file("pairfiles.keystore")
-            storePassword = "ВАШ_ПАРОЛЬ"
+            storePassword = System.getenv("STORE_PASSWORD") ?: "7Xh#Nd52Kp-ws8YqMz"
             keyAlias = "pairfiles"
-            keyPassword = "ВАШ_ПАРОЛЬ"
+            keyPassword = System.getenv("KEY_PASSWORD") ?: "7Xh#Nd52Kp-ws8YqMz"
         }
     }
+
 
     buildTypes {
         release {

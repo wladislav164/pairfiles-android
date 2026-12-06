@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PairFiles · Сессия завершена</title>
+<style>
+:root{
+  --accent:#4f6ef7; --accent-dark:#3b55d9;
+  --bg:#0f1222; --card:#1a1f35; --card2:#222845; --text:#eef1ff;
+  --muted:#9aa3c7; --line:#2e3557;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{
+  font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif; color:var(--text);
+  background:radial-gradient(1200px 600px at 80% -10%, #2b3a8f55, transparent),
+             radial-gradient(900px 500px at -10% 110%, #6d28d955, transparent), var(--bg);
+  background-attachment:fixed;
+  min-height:100vh; max-width:760px; margin:0 auto;
+  overscroll-behavior-y:none;
+}
+main{min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px}
+.ph{max-width:360px; width:100%; background:var(--card); border:1px solid var(--line);
+  border-radius:20px; padding:28px 20px; text-align:center;
+  box-shadow:0 20px 50px -20px rgba(0,0,0,.6)}
+.ph-ico{font-size:40px; margin-bottom:10px}
+.ph-t{font-size:16px; font-weight:700; margin-bottom:6px}
+.ph-s{font-size:13px; color:var(--muted); line-height:1.5; margin-bottom:18px}
+button{font:inherit; border:0; border-radius:16px; padding:16px 20px; cursor:pointer;
+  user-select:none; background:linear-gradient(135deg, var(--accent), var(--accent-dark));
+  color:#fff; font-size:16px; font-weight:700; width:100%;
+  box-shadow:0 6px 24px rgba(79,110,247,.30);
+  transition:transform .1s, opacity .15s}
+button:active{transform:scale(.98); opacity:.9}
+button.ghost{background:var(--card2); border:1px solid var(--line);
+  box-shadow:none; margin-top:10px; font-size:15px; font-weight:600}
+</style>
+</head>
+<body>
+<main>
+  <div class="ph">
+    <div class="ph-ico">📡</div>
+    <div class="ph-t">Сессия завершена</div>
+    <div class="ph-s">Запустите сервер на главном экране приложения</div>
+    <button id="btnHome">На главный экран</button>
+    <button class="ghost" id="btnRetry">Обновить</button>
+  </div>
+</main>
+<script>
+var hasBridge = (typeof PairFilesAndroid !== "undefined");
+var btnHome = document.getElementById("btnHome");
+
+if (hasBridge){
+  btnHome.onclick = function(){ PairFilesAndroid.goHome(); };
+} else {
+  /* страница открыта в обычном браузере (второе устройство пришло по
+     ссылке, когда сервер уже погашен) — кнопка «На главный экран»
+     тут бессмысленна, убираем и меняем подпись */
+  btnHome.style.display = "none";
+  document.querySelector(".ph-s").textContent =
+    "Сервер на телефоне недоступен — сессия завершена или Wi-Fi отключился";
+}
+document.getElementById("btnRetry").onclick = function(){ location.reload(); };
+</script>
+</body>
+</html>

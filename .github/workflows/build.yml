@@ -23,6 +23,13 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: echo "$KEYSTORE_BASE64" | base64 -d > app/pairfiles.keystore
 
+      - name: Проверить keystore
+        env:
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+        run: |
+          wc -c app/pairfiles.keystore
+          keytool -list -keystore app/pairfiles.keystore -storepass "$STORE_PASSWORD" -alias pairfiles
+
       - name: Сборка подписанного APK
         env:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}

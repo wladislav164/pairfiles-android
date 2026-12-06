@@ -15,7 +15,7 @@ android {
         versionName = "1.1"
     }
 
-        signingConfigs {
+    signingConfigs {
         create("release") {
             storeFile = file("pairfiles.keystore")
             storePassword = System.getenv("STORE_PASSWORD") ?: "7Xh#Nd52Kp-ws8YqMz"
@@ -23,7 +23,6 @@ android {
             keyPassword = System.getenv("KEY_PASSWORD") ?: "7Xh#Nd52Kp-ws8YqMz"
         }
     }
-
 
     buildTypes {
         release {

@@ -9,7 +9,7 @@ jobs:
         run: |
           keytool -genkeypair -v -keystore pairfiles.keystore -alias pairfiles \
             -keyalg RSA -keysize 4096 -validity 10000 \
-            -storepass СЛОЖНЫЙ_ПАРОЛЬ_ПРИДУМАЙТЕ -keypass ТОТ_ЖЕ_ПАРОЛЬ \
+            -storepass "7Xh#Nd52Kp-ws8YqMz" -keypass "7Xh#Nd52Kp-ws8YqMz" \
             -dname "CN=PairFiles, O=PairFiles, C=RU"
       - name: Save artifact
         uses: actions/upload-artifact@v4

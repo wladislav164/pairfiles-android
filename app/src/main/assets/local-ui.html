@@ -345,7 +345,19 @@ function closeViewer(){
 
 var failCount = 0;
 function refresh(){
-  fetch("/list", {cache: "no-store"}).then(function(r){ return r.json(); }).then(function(list){
+  fetch("/list", {cache: "no-store"}).then(function(r){
+    /* FIX: 401 — cookie от старой сессии, код сервера уже другой.
+       Раньше JSON ошибки {"ok":false,...} уходил в render(list),
+       объект без length проходил проверки, и страница выглядела
+       «работающей» со старым кодом в шапке. Теперь перезагружаем
+       страницу целиком: сервер покажет вход по коду */
+    if (r.status === 401){ location.href = "/"; return null; }
+    return r.json();
+  }).then(function(list){
+    if (list === null) return;
+    /* FIX: сервер может ответить и не массивом (ошибка) — такой
+       ответ списком не считаем */
+    if (!Array.isArray(list)) throw new Error("bad list");
     failCount = 0;
     document.getElementById("offline").style.display = "none";
     render(list);

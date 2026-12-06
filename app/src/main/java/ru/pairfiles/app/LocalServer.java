@@ -410,10 +410,11 @@ public class LocalServer {
                               Map<String, String> headers, BufferedInputStream in) {
         long len;
         try { len = Long.parseLong(headers.get("content-length")); } catch (Exception e) { len = -1; }
-        if (len < 0 || len > 300L * 1024 * 1024) {
-            sendText(sock, 400, "application/json", "{\"ok\":false,\"error\":\"bad size\"}", null, "POST");
-            return;
-        }
+        if (len < 0 || len > 20L * 1024 * 1024 * 1024) {
+    sendText(sock, 400, "application/json", "{\"ok\":false,\"error\":\"bad size\"}", null, "POST");
+    return;
+}
+
         String name = sanitize(params.get("name"));
         String id = newId();
         File f = new File(storeDir, id);

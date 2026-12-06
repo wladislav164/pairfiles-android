@@ -411,10 +411,16 @@ public class LocalServer {
         long len;
         try { len = Long.parseLong(headers.get("content-length")); } catch (Exception e) { len = -1; }
         if (len < 0 || len > 20L * 1024 * 1024 * 1024) {
-    sendText(sock, 400, "application/json", "{\"ok\":false,\"error\":\"bad size\"}", null, "POST");
-    return;
-}
-
+        sendText(sock, 400, "application/json", "{\"ok\":false,\"error\":\"bad size\"}", null, "POST");
+        return;
+      }
+         /* проверка свободного места: если файл не поместится на диск
+           телефона, отказываем сразу, а не после минуты тишины с «io» */
+        long free = storeDir.getFreeSpace();
+        if (len > free - 100L * 1024 * 1024) {
+            sendText(sock, 507, "application/json", "{\"ok\":false,\"error\":\"no space\"}", null, "POST");
+            return;
+        }
         String name = sanitize(params.get("name"));
         String id = newId();
         File f = new File(storeDir, id);

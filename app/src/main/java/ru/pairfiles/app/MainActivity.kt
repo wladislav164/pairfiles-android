@@ -130,25 +130,37 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
-            /* сорвавшаяся загрузка онлайн-режима — возвращаем на главный
-               экран приложения с тостом, а не оставляем системную страницу
-               ошибки, из которой некуда вернуться */
+            /* сорвавшаяся загрузка — разбираем по адресату: локальная
+               сессия мертва (сервер погашен, Wi-Fi отвалился) — своя
+               карточка вместо системной «Не удалось открыть
+               веб-страницу»; сайт pairfiles.ru недоступен — главный
+               экран с тостом, как и раньше */
             override fun onReceivedError(
                 view: WebView,
                 request: WebResourceRequest,
                 error: android.webkit.WebResourceError
             ) {
                 if (request.isForMainFrame &&
-                    !request.url.toString().startsWith("file://") &&
-                    request.url.host?.endsWith("pairfiles.ru") == true
+                    !request.url.toString().startsWith("file://")
                 ) {
-                    runOnUiThread {
-                        webView.loadUrl("file:///android_asset/home.html")
-                        Toast.makeText(
-                            this@MainActivity,
-                            "Не удалось загрузить — проверьте интернет",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                    /* NEW: локальная сессия недоступна (/stop, сторож,
+                       «Отключить» в шторке) — показываем свою заглушку */
+                    val port = request.url.port
+                    if (port in 8088..8299) {
+                        runOnUiThread {
+                            webView.loadUrl("file:///android_asset/local-offline.html")
+                        }
+                        return
+                    }
+                    if (request.url.host?.endsWith("pairfiles.ru") == true) {
+                        runOnUiThread {
+                            webView.loadUrl("file:///android_asset/home.html")
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Не удалось загрузить — проверьте интернет",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
                     }
                 }
             }

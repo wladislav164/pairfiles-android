@@ -407,8 +407,23 @@ function uploadSeq(files){
         label.textContent = f.name + " — " + Math.round(100 * e.loaded / e.total) + "%";
       }
     };
-    xhr.onload = function(){ idx++; next(); };
-    /* FIX: сбой загрузки теперь виден — раньше файл молча пропускался */
+    /* FIX: ответ сервера теперь разбираем — пользователь видит
+       настоящую причину отказа, а не безликое «не удалось» */
+    xhr.onload = function(){
+      var msg = "Не удалось загрузить: " + f.name;
+      try {
+        var res = JSON.parse(xhr.responseText);
+        if (res && !res.ok){
+          if (res.error === "bad size")   msg = "«" + f.name + "» больше 20 ГБ — загрузка отклонена";
+          else if (res.error === "no space")   msg = "На телефоне не хватит места для «" + f.name + "»";
+          else if (res.error === "incomplete") msg = "Передача оборвалась на середине: " + f.name;
+          else if (res.error === "unauthorized") msg = "Сессия уже завершена — войдите по коду заново";
+          else if (res.error === "io")         msg = "Ошибка записи на телефон: " + f.name;
+        }
+      } catch(e){}
+      if (xhr.status !== 200) toast(msg);
+      idx++; next();
+    };
     xhr.onerror = function(){ toast("Не удалось загрузить: " + f.name); idx++; next(); };
     xhr.send(f);
   }

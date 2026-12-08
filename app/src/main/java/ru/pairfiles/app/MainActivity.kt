@@ -87,6 +87,19 @@ class MainActivity : AppCompatActivity() {
         """.trimIndent().replace("\n", " ")
     }
 
+    /* потоковое сохранение из JS: страница отдаёт файл кусками base64,
+       копим во временный файл, в конце переносим в «Загрузки/PairFiles».
+       Прежний saveBlob получал весь файл одной base64-строкой — на файлах
+       от ~50 МБ память переполнялась и приложение падало OOM */
+    private class SaveJob(
+        val file: File,
+        val out: java.io.FileOutputStream,
+        val name: String,
+        val mime: String
+    )
+    private val saveJobs = java.util.Collections.synchronizedMap(HashMap<String, SaveJob>())
+    private var saveSeq = 0
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -505,6 +518,18 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
+    /* «фото (1).jpg» вместо перезаписи существующего файла — для Android ниже 10 */
+    private fun uniqueName(dir: File, name: String): String {
+        var f = File(dir, name)
+        if (!f.exists()) return name
+        val dot = name.lastIndexOf('.')
+        val base = if (dot > 0) name.substring(0, dot) else name
+        val ext = if (dot > 0) name.substring(dot) else ""
+        var i = 1
+        while (f.exists()) { f = File(dir, "$base ($i)$ext"); i++ }
+        return f.name
+    }
+
     /* ---------- JS-мост ---------- */
 
     inner class Bridge {
@@ -639,7 +664,10 @@ class MainActivity : AppCompatActivity() {
         /* сохранение файла, полученного по P2P. Страница отдаёт
            содержимое base64-строкой (data-URL или чистый base64) из
            blob-ссылки, мы расшифровываем и пишем в «Загрузки/PairFiles» —
-           тем же путём, что и локальный режим */
+           тем же путём, что и локальный режим.
+           ВНИМАНИЕ: для больших файлов (>~40 МБ) не использовать —
+           вся строка держится в памяти. Страница должна идти через
+           saveBegin/saveChunk/saveEnd */
         @JavascriptInterface
         fun saveBlob(name: String, base64Data: String): String {
             if (base64Data.isEmpty()) return "ERR"
@@ -768,6 +796,115 @@ class MainActivity : AppCompatActivity() {
                 }
             }.start()
             return "started"
+        }
+
+        /* ---------- потоковое сохранение (файл по кускам) ---------- */
+
+        /* открываем временный файл в кэше приложения, отдаём странице
+           дескриптор. Куски дописываются на диск, в saveEnd переносим
+           готовый файл в «Загрузки/PairFiles». Память расходуется
+           константно, размер файла роли не играет */
+        @JavascriptInterface
+        fun saveBegin(name: String, mime: String): String {
+            if (Build.VERSION.SDK_INT < 29 &&
+                ContextCompat.checkSelfPermission(
+                    this@MainActivity, Manifest.permission.WRITE_EXTERNAL_STORAGE
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                ActivityCompat.requestPermissions(
+                    this@MainActivity, arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), REQ_WRITE
+                )
+                return "PERM"
+            }
+            val safeName = name.ifBlank { "файл" }.replace(Regex("[/\\\\?%*:|\"<>]"), "_")
+            return try {
+                val tmp = File(cacheDir, "pf_save_" + System.nanoTime() + ".part")
+                tmp.createNewFile()
+                val h = "s" + (++saveSeq)
+                synchronized(saveJobs) {
+                    saveJobs[h] = SaveJob(
+                        tmp,
+                        java.io.FileOutputStream(tmp),
+                        safeName,
+                        if (mime.isBlank()) LocalServer.mimeFor(safeName) else mime
+                    )
+                }
+                h
+            } catch (e: Exception) {
+                "ERR"
+            }
+        }
+
+        /* один кусок base64 — декодируем и дописываем в конец */
+        @JavascriptInterface
+        fun saveChunk(handle: String, base64Chunk: String): String {
+            if (handle.isBlank() || base64Chunk.isBlank()) return "ERR"
+            return try {
+                val job = synchronized(saveJobs) { saveJobs[handle] } ?: return "ERR"
+                val data = android.util.Base64.decode(base64Chunk, android.util.Base64.NO_WRAP)
+                job.out.write(data)
+                "ok"
+            } catch (e: Exception) {
+                "ERR"
+            }
+        }
+
+        /* файл принят полностью: закрываем и переносим в «Загрузки/PairFiles» */
+        @JavascriptInterface
+        fun saveEnd(handle: String): String {
+            val job = synchronized(saveJobs) { saveJobs.remove(handle) } ?: return "ERR"
+            var status = "ok"
+            try {
+                job.out.flush()
+                job.out.close()
+                if (Build.VERSION.SDK_INT >= 29) {
+                    val values = ContentValues()
+                    values.put(MediaStore.MediaColumns.DISPLAY_NAME, job.name)
+                    values.put(MediaStore.MediaColumns.MIME_TYPE, job.mime)
+                    values.put(
+                        MediaStore.MediaColumns.RELATIVE_PATH,
+                        Environment.DIRECTORY_DOWNLOADS + "/PairFiles"
+                    )
+                    val dest = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        ?: throw Exception("insert failed")
+                    contentResolver.openOutputStream(dest)?.use { o ->
+                        job.file.inputStream().use { it.copyTo(o, 65536) }
+                    } ?: throw Exception("no stream")
+                    job.file.delete()
+                } else {
+                    val dir = File(
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                        "PairFiles"
+                    )
+                    dir.mkdirs()
+                    job.file.copyTo(File(dir, uniqueName(dir, job.name)), overwrite = false)
+                    job.file.delete()
+                }
+            } catch (e: Exception) {
+                status = "ERR"
+                try { job.file.delete() } catch (e2: Exception) {}
+            }
+            runOnUiThread {
+                Toast.makeText(
+                    this@MainActivity,
+                    if (status == "ok") "Сохранено: Загрузки/PairFiles" else "Ошибка сохранения",
+                    Toast.LENGTH_SHORT
+                ).show()
+                webView.evaluateJavascript(
+                    "window.onPairFilesSaved && window.onPairFilesSaved(" +
+                        JSONObject.quote(job.name) + ",'$status')", null
+                )
+            }
+            return status
+        }
+
+        /* передача не дошла до конца — временный файл подчищаем */
+        @JavascriptInterface
+        fun saveAbort(handle: String): String {
+            val job = synchronized(saveJobs) { saveJobs.remove(handle) } ?: return "ERR"
+            try { job.out.close() } catch (e: Exception) {}
+            job.file.delete()
+            return "ok"
         }
     }
 

@@ -89,8 +89,7 @@ class MainActivity : AppCompatActivity() {
 
     /* потоковое сохранение из JS: страница отдаёт файл кусками base64,
        копим во временный файл, в конце переносим в «Загрузки/PairFiles».
-       Прежний saveBlob получал весь файл одной base64-строкой — на файлах
-       от ~50 МБ память переполнялась и приложение падало OOM */
+       Память расходуется константно, размер файла роли не играет */
     private class SaveJob(
         val file: File,
         val out: java.io.FileOutputStream,
@@ -156,7 +155,7 @@ class MainActivity : AppCompatActivity() {
                 if (request.isForMainFrame &&
                     !request.url.toString().startsWith("file://")
                 ) {
-                    /* NEW: локальная сессия недоступна (/stop, сторож,
+                    /* локальная сессия недоступна (/stop, сторож,
                        «Отключить» в шторке) — показываем свою заглушку */
                     val port = request.url.port
                     if (port in 8088..8299) {
@@ -215,10 +214,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         webView.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
-            /* blob:- и data:-ссылки (файлы из P2P-сессии) DownloadManager
-               не умеет — их обрабатывает JS-прослойка на странице через
-               saveBlob. Раньше падали в catch и выдавали
-               «Не удалось открыть ссылку» */
+            /* blob:- и data:-ссылки DownloadManager не умеет: файлы из
+               P2P-сессии сохраняет потоковый мост saveBegin/saveChunk/
+               saveEnd (вызывается из ui.js). Раньше такие загрузки
+               падали в catch и выдавали «Не удалось открыть ссылку» */
             if (url.startsWith("blob:") || url.startsWith("data:")) {
                 return@setDownloadListener
             }
@@ -659,78 +658,6 @@ class MainActivity : AppCompatActivity() {
                 startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_FOLDER)
             }
             return "ok"
-        }
-
-        /* сохранение файла, полученного по P2P. Страница отдаёт
-           содержимое base64-строкой (data-URL или чистый base64) из
-           blob-ссылки, мы расшифровываем и пишем в «Загрузки/PairFiles» —
-           тем же путём, что и локальный режим.
-           ВНИМАНИЕ: для больших файлов (>~40 МБ) не использовать —
-           вся строка держится в памяти. Страница должна идти через
-           saveBegin/saveChunk/saveEnd */
-        @JavascriptInterface
-        fun saveBlob(name: String, base64Data: String): String {
-            if (base64Data.isEmpty()) return "ERR"
-
-            if (Build.VERSION.SDK_INT < 29 &&
-                ContextCompat.checkSelfPermission(
-                    this@MainActivity, Manifest.permission.WRITE_EXTERNAL_STORAGE
-                ) != PackageManager.PERMISSION_GRANTED
-            ) {
-                ActivityCompat.requestPermissions(
-                    this@MainActivity, arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), REQ_WRITE
-                )
-                return "PERM"
-            }
-
-            Thread {
-                var status = "ok"
-                try {
-                    /* JS может прислать полный data-URL вида
-                       "data:image/png;base64,iVBORw..." — отрезаем префикс */
-                    var clean = base64Data
-                    val comma = clean.indexOf(',')
-                    if (clean.startsWith("data:") && comma >= 0) clean = clean.substring(comma + 1)
-
-                    val data = android.util.Base64.decode(clean, android.util.Base64.DEFAULT)
-
-                    val safeName = name.ifBlank { "файл" }
-                    if (Build.VERSION.SDK_INT >= 29) {
-                        val values = ContentValues()
-                        values.put(MediaStore.MediaColumns.DISPLAY_NAME, safeName)
-                        values.put(MediaStore.MediaColumns.MIME_TYPE, LocalServer.mimeFor(safeName))
-                        values.put(
-                            MediaStore.MediaColumns.RELATIVE_PATH,
-                            Environment.DIRECTORY_DOWNLOADS + "/PairFiles"
-                        )
-                        val dest = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                            ?: throw Exception("insert failed")
-                        contentResolver.openOutputStream(dest)?.use { it.write(data) }
-                            ?: throw Exception("no stream")
-                    } else {
-                        val dir = File(
-                            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                            "PairFiles"
-                        )
-                        dir.mkdirs()
-                        File(dir, safeName).writeBytes(data)
-                    }
-                } catch (e: Exception) {
-                    status = "ERR"
-                }
-                runOnUiThread {
-                    Toast.makeText(
-                        this@MainActivity,
-                        if (status == "ok") "Сохранено: Загрузки/PairFiles" else "Ошибка сохранения",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                    webView.evaluateJavascript(
-                        "window.onPairFilesSaved && window.onPairFilesSaved(" +
-                            JSONObject.quote(name) + ",'$status')", null
-                    )
-                }
-            }.start()
-            return "started"
         }
 
         /* сохранение в «Загрузки/PairFiles» идёт в фоне: JavaBridge не
